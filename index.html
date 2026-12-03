@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1C1815">
+<title>Alfred</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Alfred">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icono-180.png">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<aside class="side">
+  <div class="brand"><span class="brand-mark">A</span><span>Alfred</span></div>
+  <nav class="nav">
+    <a href="#hoy" data-view="hoy"><span>🏠</span>Hoy</a>
+    <a href="#habitos" data-view="habitos"><span>✓</span>Hábitos</a>
+    <a href="#agenda" data-view="agenda"><span>📅</span>Agenda</a>
+    <a href="#coche" data-view="coche"><span>🚗</span>Coche</a>
+    <a href="#finanzas" data-view="finanzas"><span>💶</span>Finanzas</a>
+    <a href="#ajustes" data-view="ajustes"><span>⚙️</span>Ajustes</a>
+  </nav>
+  <div class="side-foot">Alfred · a su servicio</div>
+</aside>
+
+<main id="view" class="main"></main>
+
+<nav class="tabbar">
+  <a href="#hoy" data-view="hoy"><span>🏠</span>Hoy</a>
+  <a href="#habitos" data-view="habitos"><span>✓</span>Hábitos</a>
+  <a href="#agenda" data-view="agenda"><span>📅</span>Agenda</a>
+  <a href="#coche" data-view="coche"><span>🚗</span>Coche</a>
+    <a href="#finanzas" data-view="finanzas"><span>💶</span>Finanzas</a>
+  <a href="#ajustes" data-view="ajustes"><span>⚙️</span>Ajustes</a>
+</nav>
+
+<div id="modal" class="modal hidden"></div>
+<div id="toast" class="toast"></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script src="finanzas.js"></script>
+<script src="ordenes.js"></script>
+<script src="resumen.js"></script>
+<script src="nube.js"></script>
+</body>
+</html>
