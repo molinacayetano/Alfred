@@ -476,3 +476,12 @@ textarea.input { resize: vertical; width: 100%; line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { .orb span, .orb i, .eq i, .sc, .sc-ic, .sc-bar i, .sc-list li { animation: none !important; } }
 /* El iPhone no amplía la pantalla si la letra de las casillas mide 16px */
 @media (max-width: 860px) { .input, .quick input { font-size: 16px; } }
+/* Horario de avisos */
+.av-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: end; margin-bottom: 10px; }
+.av-row label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.av-row .input { width: 100%; min-width: 0; font-size: 16px; }
+.av-row b { font-size: 13px; align-self: center; }
+.av-row label b { align-self: start; }
+.av-row small { color: var(--text2); }
+.av-tipos { margin-top: 16px; }
+.av-tipos summary { cursor: pointer; margin-bottom: 10px; }

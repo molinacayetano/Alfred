@@ -548,7 +548,7 @@ function renderAjustes() {
     '<section class="card"><h3>Copia de seguridad</h3><p class="note">En esta fase sus datos viven solo en este navegador. Descargue una copia de vez en cuando. En la fase 2 pasarán a la nube.</p>' +
     '<div class="btn-row"><button class="btn" data-act="exportData">Descargar copia</button>' +
     '<label class="btn ghost" style="cursor:pointer">Restaurar copia<input type="file" accept=".json,application/json" id="importFile" hidden></label></div></section>' +
-    '<section class="card"><h3>Avisos y horarios</h3><p class="note">Las notificaciones, Telegram y los mensajes de mañana y noche llegan en la fase 3.</p></section>' +
+    (typeof avisosCard === 'function' ? avisosCard() : '') +
     '<section class="card"><h3>Empezar de cero</h3><p class="note">Borra todos los datos de este navegador. No se puede deshacer.</p>' +
     '<button class="btn danger" data-act="resetAll">Borrar todo</button></section>' +
     '</div>';
