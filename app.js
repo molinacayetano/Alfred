@@ -460,6 +460,7 @@ function renderAgenda() {
   return '<header class="page-head head-row"><div><div class="date">Agenda</div><h1>Tareas y fechas</h1></div>' +
     '<div class="btn-row"><button class="btn" data-act="newTask">+ Tarea</button><button class="btn ghost" data-act="newFecha">+ Fecha importante</button></div></header>' +
     '<div class="grid">' +
+    (typeof commandCard === 'function' ? commandCard('agenda') : '') +
     '<section class="card"><div class="cal-head"><button class="icon-btn" data-act="calNav" data-d="-1">‹</button><span class="m">' + monthName + '</span>' +
     '<button class="icon-btn" data-act="calNav" data-d="1">›</button></div>' + cal + '</section>' +
     '<section class="card"><h3>' + fmtLong(calSel) + '</h3>' +

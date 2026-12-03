@@ -82,18 +82,19 @@ function selKey() {
 
 /* ---------- Bloques ---------- */
 const sumSub = x => x.formula ? '<small class="sub">' + esc(x.formula) + '</small>' : '';
-function catFields(sel) {
-  const cats = fin().cats;
-  return '<span class="cat-pick"><select class="input cat" name="cat" required><option value="">¿En qué?</option>' +
+function catFields(sel, n) {
+  const cats = fin().cats, i = n == null ? '' : n;
+  return '<span class="cat-pick"><select class="input cat" name="cat' + i + '"' + (n == null ? ' required' : '') + '><option value="">¿En qué?</option>' +
     cats.map(c => '<option' + (c === sel ? ' selected' : '') + '>' + esc(c) + '</option>').join('') +
     '<option value="__new">Otro (escribir)…</option></select>' +
-    '<input class="input newcat hidden" name="newcat" placeholder="Nombre del nuevo tipo" autocomplete="off"></span>';
+    '<input class="input newcat hidden" name="newcat' + i + '" placeholder="Nombre del nuevo tipo" autocomplete="off"></span>';
 }
 // Devuelve el tipo elegido; si es nuevo, lo guarda para la próxima vez.
-function readCat(fd) {
-  let c = String(fd.get('cat') || '');
+function readCat(fd, n) {
+  const i = n == null ? '' : n;
+  let c = String(fd.get('cat' + i) || '');
   if (c !== '__new') return c;
-  c = String(fd.get('newcat') || '').trim();
+  c = String(fd.get('newcat' + i) || '').trim();
   if (!c) return '';
   c = c.charAt(0).toUpperCase() + c.slice(1);
   const same = fin().cats.find(x => x.toLowerCase() === c.toLowerCase());
@@ -355,7 +356,7 @@ function renderFinanzas() {
   return '<header class="page-head head-row"><div><div class="date">Finanzas</div><h1>' + monthLabel(key) + '</h1></div>' +
     '<div class="btn-row"><button class="btn ghost" data-act="finGo" data-key="' + (keys[i - 1] || key) + '">‹</button>' +
     (i < keys.length - 1 ? '<button class="btn ghost" data-act="finGo" data-key="' + keys[i + 1] + '">›</button>' : '<button class="btn" data-act="finNewMonth">+ Mes siguiente</button>') + '</div></header>' +
-    '<div class="grid">' + weeklyCard(key, m) + splitCard(key, m) + expenseCard(key, m) + savingsCard(key) + extraCard(key, m) + loanCard(key) + summaryCard(key) + yearCard(key) + '</div>';
+    '<div class="grid">' + (typeof commandCard === 'function' ? commandCard('finanzas') : '') + weeklyCard(key, m) + splitCard(key, m) + expenseCard(key, m) + savingsCard(key) + extraCard(key, m) + loanCard(key) + summaryCard(key) + yearCard(key) + '</div>';
 }
 // Aviso de resumen: primeros días del mes (mes anterior) y últimos días (mes actual).
 function summaryDue() {
@@ -392,7 +393,7 @@ function syncWeekly(m) { const g = m.alloc.find(a => a.name === 'Gasto semanal')
 Object.assign(ACTIONS, {
   finGo(el) { finSel = el.dataset.key; finWeek = null; render(); },
   finWeek(el) { finWeek = Number(el.dataset.i); render(); },
-  finSummary(el) { finSel = el.dataset.key; finWeek = null; if (currentView() !== 'finanzas') location.hash = '#finanzas'; else render(); setTimeout(() => { const r = document.getElementById('resumen'); if (r && r.scrollIntoView) r.scrollIntoView({ behavior: 'smooth' }); }, 80); },
+  finSummary(el) { if (typeof finTab !== 'undefined') finTab = 'personal'; finSel = el.dataset.key; finWeek = null; if (currentView() !== 'finanzas') location.hash = '#finanzas'; else render(); setTimeout(() => { const r = document.getElementById('resumen'); if (r && r.scrollIntoView) r.scrollIntoView({ behavior: 'smooth' }); }, 80); },
   finDonut(el) { openModal('Reparto de ' + monthLabel(el.dataset.key).toLowerCase(), bigDonut(el.dataset.key), () => {}, 'Cerrar'); },
   finSeg(el) { showSeg(el); },
   finTick(el) {

@@ -485,3 +485,20 @@ textarea.input { resize: vertical; width: 100%; line-height: 1.5; }
 .av-row small { color: var(--text2); }
 .av-tipos { margin-top: 16px; }
 .av-tipos summary { cursor: pointer; margin-bottom: 10px; }
+
+/* ---------- Trade Republic ---------- */
+.seg { display: flex; gap: 8px; margin-bottom: 14px; }
+.tr-pots { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.tr-pot { flex: 1 1 150px; text-align: left; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; color: var(--text); cursor: pointer; font: inherit; }
+.tr-pot small { display: block; font-size: 11px; color: var(--muted); }
+.tr-pot b { font-family: var(--mono); font-size: 18px; }
+.tr-mov { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.tr-mov.doubt { border-left: 3px solid var(--accent); padding-left: 10px; }
+.tr-top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.tr-top span { min-width: 0; overflow-wrap: anywhere; }
+.tr-top b { font-family: var(--mono); white-space: nowrap; }
+.tr-picks, .tr-cols { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.tr-picks .input { flex: 1 1 140px; min-width: 0; }
+.tr-cols label { flex: 1 1 140px; display: block; }
+.tr-cols select { display: block; width: 100%; margin-top: 4px; }
+.pos { color: #8FDB97; }
