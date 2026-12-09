@@ -644,3 +644,17 @@ textarea.input { resize: vertical; width: 100%; line-height: 1.5; }
 .aud-chk input { width: 22px; height: 22px; }
 .aud-row .label { flex: 1 1 140px; min-width: 0; }
 .aud-row select.input { flex: 1 1 100%; }
+
+/* Recorrido de la revisión */
+.aud-wiz { max-width: 440px; text-align: center; }
+.aud-wiz h2 { font-size: 20px; margin: 4px 0 14px; }
+.wiz-step { color: var(--muted); letter-spacing: .08em; text-transform: uppercase; font-size: 12px; }
+.wiz-big { font-size: 18px; }
+.wiz-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 16px; }
+.wiz-pair.one { grid-template-columns: 1fr; }
+.wiz-pair > div { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--card2); display: flex; flex-direction: column; gap: 4px; }
+.wiz-pair b { font-size: 24px; }
+.wiz-pair span { color: var(--text2); font-size: 14px; word-break: break-word; }
+.wiz-pair small { color: var(--muted); text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
+.wiz-btns { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.wiz-btns .btn { width: 100%; padding: 14px; font-size: 16px; }
