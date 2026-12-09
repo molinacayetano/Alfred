@@ -1,17 +1,20 @@
 'use strict';
 /* =========================================================
    Alfred — Revisar con el extracto del banco
-   - Cuentas personales: compara el extracto del mes con lo anotado en Alfred.
-     Redondeos (5,19 → 5,20) cuentan como lo mismo. Lo que falta se propone,
-     y el usuario acepta o rechaza cada línea antes de guardar.
+   - Cuentas personales (Santander): SOLO AUDITA. Compara el extracto con lo
+     anotado en Alfred y dice qué cuadra, qué falta y qué sobra. No apunta nada.
+     El mes de Alfred son sus semanas (pueden incluir días del mes anterior o
+     siguiente): solo se comparan los movimientos de esas fechas.
    - Trade Republic: antes de guardar el extracto, comprueba si el saldo cuadra.
-   Nada se guarda sin que el usuario lo confirme.
    ========================================================= */
 let aud = null;
 const audTok = s => plain(s).split(/[^a-z0-9]+/).filter(w => w.length >= 4);
 const audOverlap = (a, b) => { const t = audTok(b); return audTok(a).some(w => t.includes(w)); };
 const audSpanDays = (a, b) => Math.abs(diffDays(a, b));
+const audName = i => i.src === 'gasto' ? 'Gasto del día a día' : i.src === 'lista' ? 'Lista de gastos' : 'Reparto del sueldo';
 
+// Las fechas del mes en Alfred: de la primera semana al final de la última.
+function audPeriod(key) { const w = fin().months[key].weeks; return { from: w[0], to: addDays(w[w.length - 1], 6) }; }
 // El mes del que habla el extracto: el que tiene más líneas dentro de sus semanas.
 function audMonthOf(rows) {
   const n = {};
@@ -19,51 +22,54 @@ function audMonthOf(rows) {
   const best = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
   return best ? best[0] : null;
 }
-function audGuessCat(desc) {
-  for (const k of finKeys()) { const s = fin().months[k].spends.find(x => x.note && x.cat && audOverlap(desc, x.note)); if (s) return s.cat; }
-  return '';
-}
 function audBuild(rows, key, fileName) {
-  const m = fin().months[key];
+  const m = fin().months[key], per = audPeriod(key);
   const dates = rows.map(r => r.date).sort(), lo = dates[0], hi = dates[dates.length - 1];
-  const items = []; // lo anotado en Alfred que sale del banco
-  m.spends.forEach(s => items.push({ src: 'gasto', ref: s, amount: s.amount, date: s.date || null, name: s.note || s.cat || 'Gasto' }));
-  m.expenses.filter(e => e.amount > 0).forEach(e => items.push({ src: 'lista', ref: e, amount: e.amount, date: null, name: e.name }));
-  m.alloc.filter(a => a.amount > 0).forEach(a => items.push({ src: 'reparto', ref: a, amount: a.amount, date: null, name: a.name }));
-  const outs = rows.filter(r => r.amount < 0).map(r => Object.assign({}, r, { abs: -r.amount })).sort((a, b) => b.abs - a.abs);
+  const inside = rows.filter(r => r.date >= per.from && r.date <= per.to), outside = rows.filter(r => r.date < per.from || r.date > per.to);
+  // Lo anotado en Alfred que debería salir en este extracto.
+  const covers = (a, b) => lo <= a && hi >= b;
+  const monthFull = covers(key + '-03', addDays(addMonths(key + '-01', 1), -4));
+  const items = [], skipped = [], other = [];
+  const add = (it, ok) => (it.ref.otra ? other : ok ? items : skipped).push(it);
+  m.spends.forEach(s => {
+    const week = m.weeks[s.week], day = s.date || null;
+    add({ src: 'gasto', ref: s, amount: s.amount, date: day, name: s.note || s.cat || 'Gasto' }, day ? day >= lo && day <= hi : covers(week, addDays(week, 6)));
+  });
+  m.expenses.filter(e => e.amount > 0).forEach(e => add({ src: 'lista', ref: e, amount: e.amount, date: null, name: e.name }, monthFull));
+  m.alloc.filter(a => a.amount > 0).forEach(a => add({ src: 'reparto', ref: a, amount: a.amount, date: null, name: a.name }, monthFull));
+  const outs = inside.filter(r => r.amount < 0).map(r => Object.assign({}, r, { abs: -r.amount })).sort((a, b) => b.abs - a.abs);
   const matched = [], doubts = [];
-  const free = () => items.filter(i => !i.used);
-  const best = (o, tol) => free().map(i => {
-    const d = Math.abs(o.abs - i.amount);
-    if (d > tol || (i.date && audSpanDays(i.date, o.date) > 5)) return null;
-    // Sin fecha en Alfred, solo cuenta si el importe es idéntico o el nombre se parece.
-    if (!i.date && d > 0.02 && !audOverlap(o.desc, i.name)) return null;
-    return { i, d, score: d - (audOverlap(o.desc, i.name) ? 0.3 : 0) };
+  const fixedTol = v => Math.max(2.5, v * 0.10); // lo que se divide entre amigos o varía un poco
+  const cand = items.concat(skipped); // lo que no se puede comprobar también sirve para emparejar, pero no cuenta como «sobra»
+  const find = (o, strict) => cand.filter(i => !i.used).map(i => {
+    const d = Math.abs(o.abs - i.amount), ov = audOverlap(o.desc, i.name), fixed = i.src !== 'gasto';
+    if (i.date && audSpanDays(i.date, o.date) > 5) return null;
+    let ok;
+    if (fixed) ok = strict ? d <= 0.11 || (ov && d <= fixedTol(i.amount)) : d <= fixedTol(i.amount);
+    else if (!i.date) ok = d <= 0.02 || (ov && d <= (strict ? 0.5 : Math.max(1.5, o.abs * 0.03)));
+    else ok = strict ? d <= 0.11 || (ov && d <= 0.5) : d <= Math.max(1.5, o.abs * 0.03);
+    return ok ? { i, d, score: d - (ov ? 0.3 : 0) } : null;
   }).filter(Boolean).sort((a, b) => a.score - b.score)[0];
-  outs.forEach(o => { const h = best(o, 0.5); if (h && (h.d <= 0.11 || audOverlap(o.desc, h.i.name))) { h.i.used = true; o.link = h.i; matched.push({ o, i: h.i, d: r2(o.abs - h.i.amount) }); } });
-  outs.filter(o => !o.link).forEach(o => { const h = best(o, Math.max(1.5, o.abs * 0.03)); if (h) { h.i.used = true; o.link = h.i; doubts.push({ o, i: h.i, d: r2(o.abs - h.i.amount), ok: true }); } });
-  const fresh = outs.filter(o => !o.link).map(o => audProposal(o));
+  outs.forEach(o => { const h = find(o, true); if (h) { h.i.used = true; o.link = h.i; matched.push({ o, i: h.i, d: r2(o.abs - h.i.amount) }); } });
+  outs.filter(o => !o.link).forEach(o => { const h = find(o, false); if (h) { h.i.used = true; o.link = h.i; doubts.push({ o, i: h.i, d: r2(o.abs - h.i.amount), ok: true }); } });
+  const missing = outs.filter(o => !o.link);
   // Ingresos
-  const ins = rows.filter(r => r.amount > 0), incomes = [{ name: 'Sueldo', v: m.salary }].concat(m.extra ? [{ name: 'Paga extra', v: m.extra.income }] : []);
+  const ins = inside.filter(r => r.amount > 0), incomes = [{ name: 'Sueldo', v: m.salary }].concat(m.extra ? [{ name: 'Paga extra', v: m.extra.income }] : []);
   const inOk = [], inNew = [];
   ins.forEach(r => { const h = incomes.find(x => !x.used && x.v > 0 && Math.abs(x.v - r.amount) <= Math.max(1, x.v * 0.01)); if (h) { h.used = true; inOk.push({ r, name: h.name }); } else inNew.push(r); });
-  const only = free().filter(i => i.src === 'gasto' ? (!i.date || (i.date >= lo && i.date <= hi)) : i.src === 'lista' || i.src === 'reparto');
-  return { key, file: fileName, rows, lo, hi, matched, doubts, fresh, inOk, inNew, only, bankOut: r2(sum(outs, o => o.abs)), bankIn: r2(sum(ins, r => r.amount)) };
-}
-function audProposal(o) {
-  const w = findWeek(o.date);
-  return { o, on: !!w, cat: audGuessCat(o.desc), target: w, note: o.desc.slice(0, 60) };
+  return { key, file: fileName, rows, lo, hi, per, outside, matched, doubts, missing, inOk, inNew, only: items.filter(i => !i.used), skipped: skipped.filter(i => !i.used), other,
+    bankOut: r2(sum(outs, o => o.abs)), bankIn: r2(sum(ins, r => r.amount)), alfredOut: r2(sum(cand.filter(i => i.used || items.includes(i)), i => i.amount)) };
 }
 function audVerdict(a) {
-  const extra = a.fresh.concat(a.doubts.filter(x => !x.ok).map(x => x.prop || (x.prop = audProposal(x.o))));
-  const missing = r2(sum(extra, p => p.o.abs)), rounding = r2(sum(a.matched.concat(a.doubts.filter(x => x.ok)), x => x.d));
-  return { extra, missing, rounding };
+  const dec = a.doubts.filter(x => !x.ok).map(x => x.o), missing = a.missing.concat(dec);
+  const back = a.doubts.filter(x => !x.ok).map(x => x.i), only = a.only.concat(back);
+  const ok = a.matched.concat(a.doubts.filter(x => x.ok));
+  return { missing, only, rounding: r2(sum(ok, x => x.d)), missSum: r2(sum(missing, o => o.abs)), onlySum: r2(sum(only, i => i.amount)), good: !missing.length && !only.length };
 }
 
 /* ---------- Pantalla ---------- */
 // Se anota que el mes está revisado: el aviso del día 1 ya no hace falta.
 function audDone(key) { const f = fin(); f.revisado = f.revisado || {}; f.revisado[key] = today(); }
-const audVerdictOpen = () => { const v = audVerdict(aud); return v.extra.length || aud.only.some(i => i.src === 'gasto'); };
 function audPending() {
   const d = today(), prev = addMonths(d.slice(0, 7) + '-01', -1).slice(0, 7), f = fin();
   return d.slice(8) <= '10' && f.months[prev] && !(f.revisado || {})[prev] ? prev : null;
@@ -71,28 +77,32 @@ function audPending() {
 function audCard() {
   if (aud && aud.kind === 'personal') return audPreview(aud);
   const p = audPending();
-  return '<section class="card wide"><h3>🧾 Revisar con el extracto del banco</h3>' + (p ? '<p class="note warn-note">Falta subir el extracto de ' + monthLabel(p).toLowerCase() + ' y verificar las cuentas.</p>' : '') + '<p class="note">Suba el Excel, CSV o PDF del mes. Alfred lo compara con lo que tiene anotado, le dice qué falta y usted acepta o rechaza cada línea. Los redondeos (5,19 → 5,20) no cuentan como error.</p>' +
+  return '<section class="card wide"><h3>🧾 Revisar con el extracto del banco</h3>' + (p ? '<p class="note warn-note">Falta subir el extracto de ' + monthLabel(p).toLowerCase() + ' y verificar las cuentas.</p>' : '') +
+    '<p class="note">Suba el Excel, CSV o PDF del banco. Alfred solo audita: le dice qué cuadra, qué falta y qué sobra. No apunta ni cambia nada.</p>' +
     '<label class="btn" style="cursor:pointer">📎 Subir extracto<input type="file" class="aud-file" accept=".pdf,.csv,.xlsx,text/csv,application/pdf" hidden></label></section>';
 }
 function audPreview(a) {
-  const v = audVerdict(a), onlyG = a.only.filter(i => i.src === 'gasto'), ok = !v.extra.length && !onlyG.length;
-  const catSel = (p, i) => '<select class="input" data-aud="cat" data-i="' + i + '" aria-label="Categoría">' + opts([['', '¿En qué?']].concat(fin().cats.map(c => [c, c])), p.cat) + '</select>';
+  const v = audVerdict(a), diff = r2(a.bankOut - a.alfredOut);
+  const row = (label, sub, amt, extra) => '<div class="row aud-row"><span class="label">' + label + '<small class="sub">' + sub + '</small></span><span class="meta">' + amt + '</span>' + (extra || '') + '</div>';
+  const exact = a.matched.concat(a.doubts.filter(x => x.ok)).filter(x => Math.abs(x.d) > 0.004);
   return '<section class="card wide c-imp"><h3>🧾 Revisión de ' + monthLabel(a.key).toLowerCase() + '</h3>' +
-    '<p class="note">' + esc(a.file) + ' · del ' + fmtShortY(a.lo) + ' al ' + fmtShortY(a.hi) + ' · ' + a.rows.length + ' movimientos.</p>' +
-    '<div class="verdict ' + (ok ? 'good' : 'warn') + '"><b>' + (ok ? '✅ Cuadra' : '⚠️ Falta por revisar') + '</b><span>' +
-    (ok ? 'Todo lo del banco está en Alfred.' : (v.extra.length ? 'En el banco hay ' + v.extra.length + ' gasto' + (v.extra.length > 1 ? 's' : '') + ' que Alfred no tiene (' + money(v.missing) + ').' : '') + (onlyG.length ? ' Hay ' + onlyG.length + ' gasto' + (onlyG.length > 1 ? 's' : '') + ' anotado' + (onlyG.length > 1 ? 's' : '') + ' en Alfred que no sale' + (onlyG.length > 1 ? 'n' : '') + ' en el banco.' : '')) + '</span></div>' +
-    '<div class="stats"><div class="stat"><small>Salió del banco</small><b>' + money(a.bankOut) + '</b></div><div class="stat"><small>Entró en el banco</small><b>' + money(a.bankIn) + '</b></div>' +
-    '<div class="stat"><small>Encontrado en Alfred</small><b>' + (a.matched.length + a.doubts.filter(x => x.ok).length) + '</b></div><div class="stat"><small>Por redondeo</small><b>' + signed(v.rounding) + '</b></div></div>' +
+    '<p class="note">' + esc(a.file) + ' · movimientos del ' + fmtShortY(a.lo) + ' al ' + fmtShortY(a.hi) + '.<br>En Alfred, ' + monthLabel(a.key).toLowerCase() + ' va del ' + fmtShortY(a.per.from) + ' al ' + fmtShortY(a.per.to) + ' (sus semanas). ' +
+    '<select class="input" data-aud="month" aria-label="Mes de Alfred">' + finKeys().map(k => '<option value="' + k + '"' + (k === a.key ? ' selected' : '') + '>' + monthLabel(k) + '</option>').join('') + '</select></p>' +
+    '<div class="verdict ' + (v.good ? 'good' : 'warn') + '"><b>' + (v.good ? '✅ Cuadra' : '⚠️ Hay diferencias') + '</b><span>' +
+    (v.good ? 'Todo lo que sale en el banco está en Alfred, y al revés.' : [v.missing.length ? v.missing.length + ' del banco sin anotar en Alfred (' + money(v.missSum) + ')' : '', v.only.length ? v.only.length + ' anotado' + (v.only.length > 1 ? 's' : '') + ' en Alfred que no sale' + (v.only.length > 1 ? 'n' : '') + ' en el banco (' + money(v.onlySum) + ')' : ''].filter(Boolean).join(' · ') + '.') + '</span></div>' +
+    '<div class="stats"><div class="stat"><small>Salió del banco</small><b>' + money(a.bankOut) + '</b></div><div class="stat"><small>Anotado en Alfred</small><b>' + money(a.alfredOut) + '</b></div>' +
+    '<div class="stat"><small>Diferencia</small><b>' + signed(diff) + '</b></div><div class="stat"><small>Por redondeo</small><b>' + signed(v.rounding) + '</b></div></div>' +
     (a.doubts.length ? '<div class="sub-h">¿Es el mismo? Se parecen, pero no igual</div>' + a.doubts.map((x, i) => '<div class="row aud-row"><span class="label">' + esc(x.o.desc || 'Sin concepto') + '<small class="sub">Banco ' + money(x.o.abs) + ' · Alfred «' + esc(x.i.name) + '» ' + money(x.i.amount) + '</small></span>' +
       '<button class="btn small' + (x.ok ? '' : ' ghost') + '" data-act="audDoubt" data-i="' + i + '" data-v="1">Sí</button><button class="btn small' + (x.ok ? ' ghost' : '') + '" data-act="audDoubt" data-i="' + i + '" data-v="0">No</button></div>').join('') : '') +
-    (v.extra.length ? '<div class="sub-h">En el banco y no en Alfred · ¿lo apunto?</div>' + v.extra.map(p => { const i = audAll(a).indexOf(p);
-      return '<div class="row aud-row"><label class="aud-chk"><input type="checkbox" data-aud="on" data-i="' + i + '"' + (p.on ? ' checked' : '') + (p.target ? '' : ' disabled') + '></label><span class="label">' + esc(p.o.desc || 'Sin concepto') + '<small class="sub">' + fmtShortY(p.o.date) + (p.target ? '' : ' · fuera de los meses de Alfred') + '</small></span><span class="meta">' + money(p.o.abs) + '</span>' + (p.target ? catSel(p, i) : '') + '</div>'; }).join('') : '') +
-    (a.inNew.length ? '<div class="sub-h">Ingresos que Alfred no conoce</div>' + a.inNew.map(r => '<div class="row"><span class="label">' + esc(r.desc || 'Ingreso') + '<small class="sub">' + fmtShortY(r.date) + '</small></span><span class="meta pos">+' + money(r.amount) + '</span></div>').join('') + '<p class="note">Los ingresos no los apunto yo: dígame dónde van si quiere que los cuente.</p>' : '') +
-    (a.only.length ? '<div class="sub-h">En Alfred y no en el banco</div>' + a.only.map(i => '<div class="row"><span class="label">' + esc(i.name) + '<small class="sub">' + (i.src === 'gasto' ? 'Gasto del día a día' : i.src === 'lista' ? 'Lista de gastos' : 'Reparto del sueldo') + '</small></span><span class="meta">' + money(i.amount) + '</span></div>').join('') + '<p class="note">Puede ser dinero en efectivo, un pago que aún no ha pasado o un error. Estos no los cambio.</p>' : '') +
-    '<div class="btn-row" style="margin-top:12px">' + (v.extra.some(p => p.on) ? '<button class="btn" data-act="audSave">Apuntar los marcados (' + v.extra.filter(p => p.on).length + ')</button>' : '') + '<button class="btn ghost" data-act="audCancel">' + (ok ? 'Cerrar' : 'Descartar') + '</button></div></section>';
+    (v.missing.length ? '<div class="sub-h">En el banco y NO en Alfred</div>' + v.missing.map(o => row(esc(o.desc || 'Sin concepto'), fmtShortY(o.date), money(o.abs))).join('') : '') +
+    (v.only.length ? '<div class="sub-h">En Alfred y NO en el banco</div>' + v.only.map((i, n) => row(esc(i.name), audName(i), money(i.amount), '<button class="btn small ghost" data-act="audOtra" data-n="' + n + '">Es efectivo u otra cuenta</button>')).join('') : '') +
+    (exact.length ? '<details class="av-tipos"><summary>Cuadran con diferencia (' + exact.length + ')</summary>' + exact.map(x => row(esc(x.o.desc || 'Sin concepto'), 'Alfred «' + esc(x.i.name) + '» ' + money(x.i.amount), signed(x.d))).join('') + '</details>' : '') +
+    (a.inNew.length ? '<details class="av-tipos"><summary>Ingresos que Alfred no conoce (' + a.inNew.length + ')</summary>' + a.inNew.map(r => row(esc(r.desc || 'Ingreso'), fmtShortY(r.date), '+' + money(r.amount))).join('') + '</details>' : '') +
+    (a.outside.length ? '<p class="note">' + a.outside.length + ' movimiento' + (a.outside.length > 1 ? 's' : '') + ' del extracto caen fuera de las semanas de ' + monthLabel(a.key).toLowerCase() + ' (otro mes de Alfred). No los comparo aquí.</p>' : '') +
+    (a.skipped.length ? '<p class="note">' + a.skipped.length + ' anotado' + (a.skipped.length > 1 ? 's' : '') + ' en Alfred no se pueden comprobar: el extracto no cubre sus fechas.</p>' : '') +
+    (a.other.length ? '<p class="note">' + a.other.length + ' marcado' + (a.other.length > 1 ? 's' : '') + ' como efectivo u otra cuenta: no se miran.</p>' : '') +
+    '<div class="btn-row" style="margin-top:12px"><button class="btn" data-act="audOk">Dar el mes por revisado</button><button class="btn ghost" data-act="audCancel">Cerrar</button></div></section>';
 }
-// Todas las propuestas en un orden estable (para los botones).
-const audAll = a => audVerdict(a).extra;
 
 /* ---------- Acciones ---------- */
 async function audFile(file) {
@@ -110,23 +120,15 @@ async function audFile(file) {
   } catch (e) { aud = null; alert('No he podido leer el extracto: ' + e.message + '.'); }
 }
 Object.assign(ACTIONS, {
-  audCancel() { if (aud && !audVerdictOpen()) { audDone(aud.key); save(); } aud = null; render(); },
+  audCancel() { aud = null; render(); },
+  audOk() { audDone(aud.key); aud = null; save(); render(); toast('Mes dado por revisado'); },
   audDoubt(el) { aud.doubts[Number(el.dataset.i)].ok = el.dataset.v === '1'; render(); },
-  audSave() {
-    const list = audAll(aud).filter(p => p.on);
-    const bad = list.filter(p => !p.cat);
-    if (bad.length) { toast('Elija la categoría de ' + bad.length + ' gasto' + (bad.length > 1 ? 's' : '')); return; }
-    list.forEach(p => { fin().months[p.target.key].spends.push({ id: uid(), week: p.target.i, cat: p.cat, note: p.note, date: p.o.date, amount: p.o.abs }); });
-    const n = list.length; audDone(aud.key); aud = null; save(); render(); toast(n + ' gasto' + (n > 1 ? 's' : '') + ' apuntado' + (n > 1 ? 's' : ''));
-  }
+  audOtra(el) { const i = audVerdict(aud).only[Number(el.dataset.n)]; if (!i) return; i.ref.otra = true; save(); aud = Object.assign(audBuild(aud.rows, aud.key, aud.file), { kind: 'personal' }); render(); }
 });
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.classList && el.classList.contains('aud-file')) { if (el.files[0]) audFile(el.files[0]); el.value = ''; return; }
-  if (!aud || !el.dataset || !el.dataset.aud) return;
-  const p = audAll(aud)[Number(el.dataset.i)]; if (!p) return;
-  if (el.dataset.aud === 'on') p.on = el.checked; else p.cat = el.value;
-  render();
+  if (aud && el.dataset && el.dataset.aud === 'month') { aud = Object.assign(audBuild(aud.rows, el.value, aud.file), { kind: 'personal' }); render(); }
 });
 const audHoja = hojaCard;
 hojaCard = function () { return audCard() + audHoja(); };
