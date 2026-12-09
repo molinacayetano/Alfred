@@ -55,6 +55,31 @@ trPrepare = function () {
   trImp.items = out;
 };
 
+
+/* ---------- Gráfica de tendencia de los saldos ---------- */
+const TM_COL = { amazon: '#FFB86B', viajes: '#C9A6F5', coche: '#4FD1B5' };
+function tmTrend() {
+  const items = trImp.items.filter(x => x.date && TR_POTS[x.pot] && trSince(x.date));
+  if (!items.length) return '';
+  const dates = [...new Set(items.map(x => x.date))].sort(), W = 320, H = 150, L = 8, R = 8, T = 14, B = 22;
+  const series = Object.keys(TR_POTS).map(k => {
+    let v = trBal(k) ? trBal(k).balance : 0; const pts = [v];
+    dates.forEach(d => { v = r2(v + sum(items.filter(x => x.pot === k && x.date === d), x => x.amount)); pts.push(v); });
+    return { k, pts };
+  });
+  series.forEach(s2 => { s2.rel = s2.pts.map(v => v - s2.pts[0]); });
+  const all = series.flatMap(s2 => s2.rel), lo = Math.min(0, ...all), hi = Math.max(0, ...all), span = hi - lo || 1;
+  const X = i => L + i / dates.length * (W - L - R), Y = v => T + (1 - (v - lo) / span) * (H - T - B);
+  const lines = series.map(s2 => {
+    const d = s2.rel.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join('');
+    const last = s2.pts[s2.pts.length - 1], diff = r2(last - s2.pts[0]);
+    return { s: s2, d, last, diff, svg: '<path d="' + d + '" fill="none" stroke="' + TM_COL[s2.k] + '" stroke-width="2.5" stroke-linejoin="round"/><circle cx="' + X(s2.pts.length - 1).toFixed(1) + '" cy="' + Y(last - s2.pts[0]).toFixed(1) + '" r="4" fill="' + TM_COL[s2.k] + '"/><circle cx="' + X(0) + '" cy="' + Y(0).toFixed(1) + '" r="3" fill="none" stroke="' + TM_COL[s2.k] + '"/>' };
+  });
+  return '<div class="tm-chart"><small>Cómo suben o bajan sus saldos</small><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Tendencia de los saldos"><line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="#2a3558" stroke-dasharray="4 4"/>' +
+    lines.map(l => l.svg).join('') + '<text x="' + L + '" y="' + (H - 6) + '" font-size="10" fill="#8f9bc4">Antes</text><text x="' + (W - R) + '" y="' + (H - 6) + '" font-size="10" fill="#8f9bc4" text-anchor="end">' + fmtShortY(dates[dates.length - 1]) + '</text></svg>' +
+    '<p class="note" style="margin:4px 0">La línea de puntos es donde estaban antes. Cada línea sube o baja desde ahí.</p><div class="tm-leg">' + lines.map(l => '<span><i style="background:' + TM_COL[l.s.k] + '"></i>' + esc(TR_POTS[l.s.k].label) + '<b class="' + (l.diff < 0 ? 'neg' : 'pos') + '">' + money(l.s.pts[0]) + ' → ' + money(l.last) + '</b></span>').join('') + '</div></div>';
+}
+
 /* ---------- Pantalla del recorrido ---------- */
 const tmGroups = () => {
   const names = TM_ORDER.filter(g => trImp.items.some(x => x.grp === g));
@@ -92,7 +117,7 @@ function tmShow() {
         '<div class="tm-line"><input type="checkbox" data-tmsel="' + i + '"' + (tm.sel[i] ? ' checked' : '') + '><div class="tm-d">' + esc(x.desc || 'Sin concepto') + '<small class="sub">' + (x.date ? fmtShortY(x.date) : '') + ' · ' + signed(x.amount) + '</small></div>' +
         '<select class="input" data-wi="' + i + '" data-k="pot">' + potOpts(x.pot) + '</select></div>').join('') + '</div>' +
       '<div class="tm-bulk"><select class="input" id="tmBulkPot">' + potOpts('amazon') + '</select>' + btn('tmBulk', 'Cambiar los marcados', 'ghost small') + '</div>' +
-      '<div class="tm-sums">' + Object.keys(by).map(k => '<span><small>' + esc(tmPot(k)) + '</small><b class="' + (by[k] < 0 ? 'neg' : 'pos') + '">' + signed(by[k]) + '</b></span>').join('') + '</div>' +
+      tmTrend() + '<div class="tm-sums">' + Object.keys(by).map(k => '<span><small>' + esc(tmPot(k)) + '</small><b class="' + (by[k] < 0 ? 'neg' : 'pos') + '">' + signed(by[k]) + '</b></span>').join('') + '</div>' +
       (open ? '<p class="note warn-note">' + open + ' siguen «sin organizar». Se guardan así y puede ordenarlos luego.</p>' : '') +
       '<p class="note">Meses sin corregirle: <b>' + tr.streak + '/3</b>' + (corr ? ' · en este ha cambiado ' + corr : '') + '.</p>' +
       (tr.streak >= 3 && !tr.auto ? btn('tmAuto', 'Ya me fío: apuntar solo y enseñarme solo las dudas', 'ghost') : '') + (tr.auto ? btn('tmAutoOff', 'Volver a revisar todo', 'ghost') : '') +
