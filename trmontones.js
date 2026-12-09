@@ -9,6 +9,7 @@ const TM_TRASPASO = 'Traspaso a otra cuenta';
 ['Intereses', 'Buzón de EE. UU.', TM_TRASPASO].forEach(c => { if (!TR_CATS.amazon.includes(c)) TR_CATS.amazon.push(c); });
 const TM_ORDER = ['Aportaciones', 'Traspasos', 'Intereses', 'Buzón', 'Amazon', 'Viajes', 'Coche', 'Dudas'];
 let tm = null;
+const tmVis = { amazon: true, viajes: true, coche: true };
 const tmTrust = () => { const t = trade(); t.trust = t.trust || { streak: 0, auto: false }; return t.trust; };
 
 /* ---------- Reconocer ---------- */
@@ -68,16 +69,18 @@ function tmTrend() {
     return { k, pts };
   });
   series.forEach(s2 => { s2.rel = s2.pts.map(v => v - s2.pts[0]); });
-  const all = series.flatMap(s2 => s2.rel), lo = Math.min(0, ...all), hi = Math.max(0, ...all), span = hi - lo || 1;
+  const shown = series.filter(s2 => tmVis[s2.k]), one = shown.length === 1;
+  const all = (shown.length ? shown : series).flatMap(s2 => s2.rel), lo = Math.min(0, ...all), hi = Math.max(0, ...all), span = hi - lo || 1;
   const X = i => L + i / dates.length * (W - L - R), Y = v => T + (1 - (v - lo) / span) * (H - T - B);
-  const lines = series.map(s2 => {
+  const lines = shown.map(s2 => {
     const d = s2.rel.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join('');
     const last = s2.pts[s2.pts.length - 1], diff = r2(last - s2.pts[0]);
-    return { s: s2, d, last, diff, svg: '<path d="' + d + '" fill="none" stroke="' + TM_COL[s2.k] + '" stroke-width="2.5" stroke-linejoin="round"/><circle cx="' + X(s2.pts.length - 1).toFixed(1) + '" cy="' + Y(last - s2.pts[0]).toFixed(1) + '" r="4" fill="' + TM_COL[s2.k] + '"/><circle cx="' + X(0) + '" cy="' + Y(0).toFixed(1) + '" r="3" fill="none" stroke="' + TM_COL[s2.k] + '"/>' };
+    const lab = one ? s2.pts.map((v, i) => '<text x="' + Math.min(W - 30, Math.max(30, X(i))).toFixed(1) + '" y="' + (Y(s2.rel[i]) - 7).toFixed(1) + '" font-size="9" text-anchor="middle" fill="#eef1ff">' + Number(v).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</text>').join('') : '';
+    return { s: s2, d, last, diff, svg: lab + '<path d="' + d + '" fill="none" stroke="' + TM_COL[s2.k] + '" stroke-width="2.5" stroke-linejoin="round"/><circle cx="' + X(s2.pts.length - 1).toFixed(1) + '" cy="' + Y(last - s2.pts[0]).toFixed(1) + '" r="4" fill="' + TM_COL[s2.k] + '"/><circle cx="' + X(0) + '" cy="' + Y(0).toFixed(1) + '" r="3" fill="none" stroke="' + TM_COL[s2.k] + '"/>' };
   });
-  return '<div class="tm-chart"><small>Cómo suben o bajan sus saldos</small><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Tendencia de los saldos"><line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="#2a3558" stroke-dasharray="4 4"/>' +
+  return '<div class="tm-chart"><small>Cómo suben o bajan sus saldos</small><div class="tm-chips">' + Object.keys(TR_POTS).map(k => '<button type="button" class="tm-chip' + (tmVis[k] ? ' on' : '') + '" data-act="tmLine" data-k="' + k + '" style="--c:' + TM_COL[k] + '">' + esc(TR_POTS[k].label) + '</button>').join('') + '</div><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Tendencia de los saldos"><line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="#2a3558" stroke-dasharray="4 4"/>' +
     lines.map(l => l.svg).join('') + '<text x="' + L + '" y="' + (H - 6) + '" font-size="10" fill="#8f9bc4">Antes</text><text x="' + (W - R) + '" y="' + (H - 6) + '" font-size="10" fill="#8f9bc4" text-anchor="end">' + fmtShortY(dates[dates.length - 1]) + '</text></svg>' +
-    '<p class="note" style="margin:4px 0">La línea de puntos es donde estaban antes. Cada línea sube o baja desde ahí.</p><div class="tm-leg">' + lines.map(l => '<span><i style="background:' + TM_COL[l.s.k] + '"></i>' + esc(TR_POTS[l.s.k].label) + '<b class="' + (l.diff < 0 ? 'neg' : 'pos') + '">' + money(l.s.pts[0]) + ' → ' + money(l.last) + '</b></span>').join('') + '</div></div>';
+    '<p class="note" style="margin:4px 0">La línea de puntos es donde estaban antes. Cada línea sube o baja desde ahí.</p><div class="tm-leg">' + (lines.length ? '' : '<span>Elija al menos una línea.</span>') + lines.map(l => '<span><i style="background:' + TM_COL[l.s.k] + '"></i>' + esc(TR_POTS[l.s.k].label) + '<b class="' + (l.diff < 0 ? 'neg' : 'pos') + '">' + money(l.s.pts[0]) + ' → ' + money(l.last) + '</b></span>').join('') + '</div></div>';
 }
 
 /* ---------- Pantalla del recorrido ---------- */
@@ -89,8 +92,9 @@ const tmPot = k => (TR_POTS[k] ? TR_POTS[k].icon + ' ' + TR_POTS[k].label : trLa
 const tmRow = (x, i, extra) => '<div class="row"><span class="label">' + (extra || '') + esc(x.desc || 'Sin concepto') + '<small class="sub">' + (x.date ? fmtShortY(x.date) : '') + (x.cat ? ' · ' + esc(x.cat) : '') + '</small></span>' +
   '<span class="meta ' + (x.amount < 0 ? 'neg' : 'pos') + '">' + signed(x.amount) + '</span></div>';
 function tmBox(html) {
-  const m = document.getElementById('modal');
+  const m = document.getElementById('modal'), old = m.querySelector('.tm-wiz'), st = old ? old.scrollTop : 0;
   m.innerHTML = '<div class="modal-box aud-wiz tm-wiz">' + html + '</div>'; m.classList.remove('hidden');
+  if (st) m.querySelector('.tm-wiz').scrollTop = st;
 }
 function tmShow() {
   if (!trImp) return closeModal();
@@ -134,6 +138,7 @@ Object.assign(ACTIONS, {
   tmJump(el) { tm.step = +el.dataset.k; tm.edit = false; tmShow(); },
   tmYes() { tm.step++; tm.edit = false; tmShow(); },
   tmEdit() { tm.edit = true; tmShow(); },
+  tmLine(el) { const k = el.dataset.k, on = Object.keys(tmVis).filter(x => tmVis[x]); tmVis[k] = on.length === 1 && on[0] === k ? true : !tmVis[k]; tmShow(); },
   tmBulk() {
     const v = document.getElementById('tmBulkPot').value;
     Object.keys(tm.sel).filter(i => tm.sel[i]).forEach(i => { const x = trImp.items[i]; x.pot = v; x.cat = ''; x.touched = true; x.why = ''; });
