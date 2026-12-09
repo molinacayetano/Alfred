@@ -61,9 +61,17 @@ function audVerdict(a) {
 }
 
 /* ---------- Pantalla ---------- */
+// Se anota que el mes está revisado: el aviso del día 1 ya no hace falta.
+function audDone(key) { const f = fin(); f.revisado = f.revisado || {}; f.revisado[key] = today(); }
+const audVerdictOpen = () => { const v = audVerdict(aud); return v.extra.length || aud.only.some(i => i.src === 'gasto'); };
+function audPending() {
+  const d = today(), prev = addMonths(d.slice(0, 7) + '-01', -1).slice(0, 7), f = fin();
+  return d.slice(8) <= '10' && f.months[prev] && !(f.revisado || {})[prev] ? prev : null;
+}
 function audCard() {
   if (aud && aud.kind === 'personal') return audPreview(aud);
-  return '<section class="card wide"><h3>🧾 Revisar con el extracto del banco</h3><p class="note">Suba el Excel, CSV o PDF del mes. Alfred lo compara con lo que tiene anotado, le dice qué falta y usted acepta o rechaza cada línea. Los redondeos (5,19 → 5,20) no cuentan como error.</p>' +
+  const p = audPending();
+  return '<section class="card wide"><h3>🧾 Revisar con el extracto del banco</h3>' + (p ? '<p class="note warn-note">Falta subir el extracto de ' + monthLabel(p).toLowerCase() + ' y verificar las cuentas.</p>' : '') + '<p class="note">Suba el Excel, CSV o PDF del mes. Alfred lo compara con lo que tiene anotado, le dice qué falta y usted acepta o rechaza cada línea. Los redondeos (5,19 → 5,20) no cuentan como error.</p>' +
     '<label class="btn" style="cursor:pointer">📎 Subir extracto<input type="file" class="aud-file" accept=".pdf,.csv,.xlsx,text/csv,application/pdf" hidden></label></section>';
 }
 function audPreview(a) {
@@ -102,14 +110,14 @@ async function audFile(file) {
   } catch (e) { aud = null; alert('No he podido leer el extracto: ' + e.message + '.'); }
 }
 Object.assign(ACTIONS, {
-  audCancel() { aud = null; render(); },
+  audCancel() { if (aud && !audVerdictOpen()) { audDone(aud.key); save(); } aud = null; render(); },
   audDoubt(el) { aud.doubts[Number(el.dataset.i)].ok = el.dataset.v === '1'; render(); },
   audSave() {
     const list = audAll(aud).filter(p => p.on);
     const bad = list.filter(p => !p.cat);
     if (bad.length) { toast('Elija la categoría de ' + bad.length + ' gasto' + (bad.length > 1 ? 's' : '')); return; }
     list.forEach(p => { fin().months[p.target.key].spends.push({ id: uid(), week: p.target.i, cat: p.cat, note: p.note, date: p.o.date, amount: p.o.abs }); });
-    const n = list.length; aud = null; save(); render(); toast(n + ' gasto' + (n > 1 ? 's' : '') + ' apuntado' + (n > 1 ? 's' : ''));
+    const n = list.length; audDone(aud.key); aud = null; save(); render(); toast(n + ' gasto' + (n > 1 ? 's' : '') + ' apuntado' + (n > 1 ? 's' : ''));
   }
 });
 document.addEventListener('change', e => {
