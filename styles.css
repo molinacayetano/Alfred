@@ -658,3 +658,20 @@ textarea.input { resize: vertical; width: 100%; line-height: 1.5; }
 .wiz-pair small { color: var(--muted); text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
 .wiz-btns { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
 .wiz-btns .btn { width: 100%; padding: 14px; font-size: 16px; }
+
+/* Recorrido de Trade Republic por montones */
+.tm-wiz { text-align: left; max-height: 88vh; overflow-y: auto; }
+.tm-segs { display: flex; gap: 3px; margin-bottom: 12px; }
+.tm-segs i { flex: 1; height: 5px; border-radius: 9px; background: var(--line); cursor: pointer; }
+.tm-segs i.on { background: var(--text); } .tm-segs i.cur { background: var(--accent, #7AA2FF); }
+.tm-wiz h2 { text-align: left; }
+.tm-list { margin: 6px 0; } .tm-all { max-height: 40vh; overflow-y: auto; }
+.tm-badge { margin: -2px 0 6px; } .tm-why { margin: 8px 0; }
+.tm-line { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.tm-line .input { width: auto; max-width: 150px; padding: 6px; font-size: 13px; }
+.tm-bulk { display: flex; gap: 8px; align-items: center; margin: 10px 0; } .tm-bulk .input { flex: 1; }
+.tm-sums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
+.tm-sums span { background: var(--card2); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; text-align: center; }
+.tm-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.tm-wiz .wiz-btns { margin-top: 12px; }
+.tm-d .sub { display: block; }

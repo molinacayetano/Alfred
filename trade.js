@@ -334,7 +334,7 @@ function trAmazonCard() {
   const months = [...new Set(all.filter(m => m.date).map(m => m.date.slice(0, 7)))].sort().reverse();
   if (trMonth !== 'all' && !months.includes(trMonth)) trMonth = months[0] || 'all';
   const list = trMonth === 'all' ? all : all.filter(m => m.date && m.date.startsWith(trMonth));
-  const costs = list.filter(m => m.amount < 0), spent = r2(-sum(costs, m => m.amount)), got = sum(list.filter(m => m.amount > 0), m => m.amount);
+  const costs = list.filter(m => m.amount < 0 && m.cat !== 'Traspaso a otra cuenta'), spent = r2(-sum(costs, m => m.amount)), got = sum(list.filter(m => m.amount > 0), m => m.amount);
   const by = {};
   costs.forEach(m => { const c = m.cat || 'Sin tipo'; by[c] = r2((by[c] || 0) - m.amount); });
   const cats = Object.entries(by).sort((a, b) => b[1] - a[1]);
