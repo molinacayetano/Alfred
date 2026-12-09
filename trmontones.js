@@ -21,7 +21,7 @@ function tmSplit(x) {
   const c = al('coche'), v = al('viajes');
   if (!(c + v) || x.amount < c + v - 0.005) return null;
   const why = 'Repartido como su reparto de ' + monthLabel((x.date || '').slice(0, 7)).toLowerCase() + ': coche ' + money(c) + ', viajes ' + money(v) + ' y el resto a Amazon.';
-  const mk = (pot, amount, part) => ({ date: x.date, desc: x.desc + ' · ' + part, amount: r2(amount), pot, cat: TR_CATS[pot].includes('Aportación') ? 'Aportación' : '', why, grp: 'Aportaciones', conf: 85 });
+  const mk = (pot, amount, part) => ({ date: x.date, desc: x.desc + ' · ' + part, amount: r2(amount), pot, cat: TR_CATS[pot].includes('Aportación') ? 'Aportación' : '', why, grp: 'Aportaciones', conf: 91 });
   const out = [];
   if (c) out.push(mk('coche', c, 'parte coche'));
   if (v) out.push(mk('viajes', v, 'parte viajes'));
@@ -34,9 +34,9 @@ function tmClassify(x) {
   const set = (pot, cat, why, grp, conf) => ({ pot, cat, why, grp, conf: learned && grp !== 'Dudas' ? Math.max(conf, 95) : conf });
   if (x.amount > 0 && /inter[e]s|interest/.test(d)) return set('amazon', 'Intereses', 'Los intereses se suman siempre al saldo de Amazon.', 'Intereses', 96);
   if (x.amount < 0 && /mailbox|buzon|usps|ipostal|postal ?box|us ?mail/.test(d)) return set('amazon', 'Buzón de EE. UU.', 'El buzón de EE. UU. (14–15 € al mes) va a Amazon.', 'Buzón', 96);
-  if (/wise/.test(d)) return set('amazon', TM_TRASPASO, 'Es un traspaso: el dinero sigue siendo de Amazon y saldrá también en el extracto de la otra cuenta. No es un gasto.', 'Traspasos', 80);
+  if (/wise/.test(d)) return set('amazon', TM_TRASPASO, 'Es un traspaso: el dinero sigue siendo de Amazon y saldrá también en el extracto de la otra cuenta. No es un gasto.', 'Traspasos', 92);
   if (/santander/.test(d) && x.amount < 0) return base.pot !== 'pendiente'
-    ? set(base.pot, base.cat, 'Por el concepto de la transferencia.', 'Aportaciones', 85)
+    ? set(base.pot, base.cat, 'Por el concepto de la transferencia.', 'Aportaciones', 91)
     : set('pendiente', '', 'Transferencia a Santander sin concepto claro. Si pone en qué lo gasta (vuelo, taller…), lo entiendo.', 'Aportaciones', 30);
   if (/santander/.test(d)) return set('pendiente', '', 'Desde Santander, pero no tengo el reparto de ese mes para dividirlo.', 'Aportaciones', 30);
   if (base.pot === 'pendiente') return { pot: 'pendiente', cat: '', why: base.why, grp: 'Dudas', conf: 20 };
@@ -84,10 +84,9 @@ function tmTrend() {
 }
 
 /* ---------- Pantalla del recorrido ---------- */
-const tmGroups = () => {
-  const names = TM_ORDER.filter(g => trImp.items.some(x => x.grp === g));
-  return tmTrust().auto ? names.filter(g => trImp.items.some(x => x.grp === g && (x.conf < 90 || x.pot === 'pendiente'))) : names;
-};
+// Modelo C: solo se pregunta lo dudoso. Lo seguro se ve en el resumen final.
+const tmDoubt = x => x.conf < 90 || x.pot === 'pendiente';
+const tmGroups = () => TM_ORDER.filter(g => trImp.items.some(x => x.grp === g && (tmDoubt(x) || x.touched)));
 const tmPot = k => (TR_POTS[k] ? TR_POTS[k].icon + ' ' + TR_POTS[k].label : trLabel(k));
 const tmRow = (x, i, extra) => '<div class="row"><span class="label">' + (extra || '') + esc(x.desc || 'Sin concepto') + '<small class="sub">' + (x.date ? fmtShortY(x.date) : '') + (x.cat ? ' · ' + esc(x.cat) : '') + '</small></span>' +
   '<span class="meta ' + (x.amount < 0 ? 'neg' : 'pos') + '">' + signed(x.amount) + '</span></div>';
@@ -98,18 +97,18 @@ function tmBox(html) {
 }
 function tmShow() {
   if (!trImp) return closeModal();
-  const gs = tmGroups(), n = gs.length, items = trImp.items, btn = (act, label, cls, extra) => '<button type="button" class="btn ' + (cls || '') + '" data-act="' + act + '"' + (extra || '') + '>' + label + '</button>';
-  const sure = items.filter(x => x.pot !== 'pendiente' && x.conf >= 90).length, doubts = items.filter(x => x.pot === 'pendiente' || x.conf < 90).length;
+  const gs = tm.gs, n = gs.length, items = trImp.items, btn = (act, label, cls, extra) => '<button type="button" class="btn ' + (cls || '') + '" data-act="' + act + '"' + (extra || '') + '>' + label + '</button>';
+  const sure = items.filter(x => !tmDoubt(x)).length, doubts = items.filter(tmDoubt).length;
   const bar = '<div class="tm-segs">' + Array.from({ length: n + 2 }, (_, k) => '<i data-act="tmJump" data-k="' + (k - 1) + '" class="' + (k - 1 < tm.step ? 'on' : '') + (k - 1 === tm.step ? ' cur' : '') + '"></i>').join('') + '</div>';
   const nav = '<div class="tm-nav">' + btn('tmPrev', '◀ Atrás', 'ghost', tm.step < 0 ? ' disabled' : '') + btn('tmNext', 'Siguiente ▶', 'ghost', tm.step > n - 1 ? ' disabled' : '') + '</div>';
   let body;
   if (tm.step < 0) {
-    body = '<h2>Extracto de Trade Republic</h2><p class="wiz-big">' + items.length + ' movimientos</p><p>Los he juntado en <b>' + n + ' montones</b> parecidos. ' + (tmTrust().auto ? 'Solo le enseño los que tienen dudas.' : 'Casi siempre basta un toque por montón.') + '</p>' +
-      '<p>Seguros: <b>' + sure + '</b> · Con dudas: <b>' + doubts + '</b></p><div class="wiz-btns">' + btn('tmNext', 'Empezar') + btn('closeModal', 'Ahora no', 'ghost') + '</div>';
+    body = '<h2>Extracto de Trade Republic</h2><p class="wiz-big">' + items.length + ' movimientos</p><p>Tengo claros <b>' + sure + '</b> y no los molesto: los verá todos al final. ' + (n ? 'Solo le pregunto por <b>' + doubts + '</b> con dudas.' : 'No tengo ninguna duda.') + '</p>' +
+      '<div class="wiz-btns">' + btn('tmNext', n ? 'Ver las dudas' : 'Ir al resumen') + btn('closeModal', 'Ahora no', 'ghost') + '</div>';
   } else if (tm.step < n) {
-    const g = gs[tm.step], L = items.map((x, i) => [x, i]).filter(([x]) => x.grp === g), tot = r2(sum(L, ([x]) => x.amount));
+    const g = gs[tm.step], L = items.map((x, i) => [x, i]).filter(([x]) => x.grp === g && (tmDoubt(x) || x.touched)), tot = r2(sum(L, ([x]) => x.amount));
     const allSet = L.every(([x]) => x.pot !== 'pendiente');
-    body = '<small class="wiz-step">Montón ' + (tm.step + 1) + ' de ' + n + '</small><h2>' + esc(g) + '</h2><p class="wiz-big ' + (tot < 0 ? 'neg' : 'pos') + '">' + signed(tot) + '</p>' +
+    body = '<small class="wiz-step">Duda ' + (tm.step + 1) + ' de ' + n + '</small><h2>' + esc(g) + '</h2><p class="wiz-big ' + (tot < 0 ? 'neg' : 'pos') + '">' + signed(tot) + '</p>' +
       '<div class="tm-list">' + L.map(([x, i]) => tmRow(x, i) + (allSet && !tm.edit ? '<div class="tm-badge"><span class="chip">' + esc(tmPot(x.pot)) + '</span></div>' : '<div class="tr-picks">' + picks(x, 'data-wi="' + i + '"') + '</div>')).join('') + '</div>' +
       (L[0][0].why ? '<p class="note tm-why">' + esc(L[0][0].why) + '</p>' : '') +
       '<div class="wiz-btns">' + (allSet && !tm.edit ? btn('tmYes', 'Sí, así está bien') + btn('tmEdit', 'Cambiar', 'ghost') : btn('tmYes', 'Listo', '', allSet ? '' : ' disabled') + (allSet ? '' : '<p class="note">Elija el apartado de cada uno.</p>')) + '</div>';
@@ -123,13 +122,12 @@ function tmShow() {
       '<div class="tm-bulk"><select class="input" id="tmBulkPot">' + potOpts('amazon') + '</select>' + btn('tmBulk', 'Cambiar los marcados', 'ghost small') + '</div>' +
       tmTrend() + '<div class="tm-sums">' + Object.keys(by).map(k => '<span><small>' + esc(tmPot(k)) + '</small><b class="' + (by[k] < 0 ? 'neg' : 'pos') + '">' + signed(by[k]) + '</b></span>').join('') + '</div>' +
       (open ? '<p class="note warn-note">' + open + ' siguen «sin organizar». Se guardan así y puede ordenarlos luego.</p>' : '') +
-      '<p class="note">Meses sin corregirle: <b>' + tr.streak + '/3</b>' + (corr ? ' · en este ha cambiado ' + corr : '') + '.</p>' +
-      (tr.streak >= 3 && !tr.auto ? btn('tmAuto', 'Ya me fío: apuntar solo y enseñarme solo las dudas', 'ghost') : '') + (tr.auto ? btn('tmAutoOff', 'Volver a revisar todo', 'ghost') : '') +
+      '<p class="note">Meses seguidos sin corregirle: <b>' + tr.streak + '</b>' + (corr ? ' · en este ha cambiado ' + corr : '') + '.</p>' +
       '<div class="wiz-btns">' + btn('tmSave', 'Guardar ' + items.length + ' movimientos') + '</div>';
   }
   tmBox(bar + '<div class="tm-body">' + body + '</div>' + (tm.step < 0 ? '' : nav));
 }
-function tmStart() { tm = { step: -1, edit: false, sel: {} }; tmShow(); }
+function tmStart() { tm = { step: -1, edit: false, sel: {}, gs: tmGroups() }; tmShow(); }
 
 Object.assign(ACTIONS, {
   tmOpen() { if (trImp) tmStart(); },
@@ -144,11 +142,9 @@ Object.assign(ACTIONS, {
     Object.keys(tm.sel).filter(i => tm.sel[i]).forEach(i => { const x = trImp.items[i]; x.pot = v; x.cat = ''; x.touched = true; x.why = ''; });
     tm.sel = {}; tmShow();
   },
-  tmAuto() { tmTrust().auto = true; save(); toast('Desde ahora solo le enseñaré las dudas'); tmShow(); },
-  tmAutoOff() { tmTrust().auto = false; save(); tmShow(); },
   tmSave() {
     const corr = trImp.items.some(x => x.pot + '|' + x.cat !== x.orig), tr = tmTrust();
-    tr.streak = corr ? 0 : Math.min(3, tr.streak + 1);
+    tr.streak = corr ? 0 : tr.streak + 1;
     tm = null; closeModal(); trSaveImport();
   }
 });
@@ -167,5 +163,5 @@ const tmStart0 = trStartImport;
 trStartImport = function (sheets, fileName) { tmStart0(sheets, fileName); if (trImp && trImp.items.length) tmStart(); };
 const tmCard0 = trImportCard;
 trImportCard = function () {
-  return tmCard0().replace('<details', '<div class="btn-row"><button class="btn" data-act="tmOpen">▶ Hacer el recorrido por montones</button></div><details');
+  return tmCard0().replace('<details', '<div class="btn-row"><button class="btn" data-act="tmOpen">▶ Hacer el recorrido</button></div><details');
 };
