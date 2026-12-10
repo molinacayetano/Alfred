@@ -165,7 +165,7 @@ function finHub(key) {
 function finSecBody(sec, key, m) {
   const cmd = typeof commandCard === 'function' ? commandCard('finanzas') : '';
   if (sec === 'sal') return finMode === 'res'
-    ? '<div class="grid">' + cmd + weeklyCard(key, m) + splitCard(key, m) + expenseCard(key, m) + extraCard(key, m) + hojaCard() + '</div>'
+    ? '<div class="grid">' + cmd + pendCard(key, m) + weeklyCard(key, m) + splitCard(key, m) + expenseCard(key, m) + extraCard(key, m) + hojaCard() + '</div>'
     : '<div class="grid">' + finPieCard('Reparto del sueldo', 'alloc', key) + finPieCard('En qué va el día a día', 'cats', key) + finPieCard('Gastos de la lista', 'lista', key) + finCmpCard(key) + yearCard(key) + finMonthBars('Lo que aparto cada mes', 'save', 'k-save', 'ahorro', key) + summaryCard(key) + '</div>';
   return finMode === 'res' ? '<div class="grid">' + loanCard(key) + '</div>' : labView(key);
 }

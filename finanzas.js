@@ -89,6 +89,22 @@ function catFields(sel, n) {
     '<option value="__new">Otro (escribir)…</option></select>' +
     '<input class="input newcat hidden" name="newcat' + i + '" placeholder="Nombre del nuevo tipo" autocomplete="off"></span>';
 }
+// Gastos sin tipo (dudosos al dictar o escritos en la hoja).
+function pendCard(key, m) {
+  const list = m.spends.filter(s => !s.cat);
+  if (!list.length) return '';
+  return '<section class="card wide"><h3>Por clasificar (' + list.length + ')</h3>' +
+    list.map(s => '<div class="row"><span class="label">' + esc(s.note || 'Sin motivo') + '</span><span class="meta">' + money(s.amount) + '</span>' +
+      '<select class="input pend" data-pend="' + s.id + '" data-key="' + key + '"><option value="">¿En qué?</option>' +
+      fin().cats.map(c => '<option>' + esc(c) + '</option>').join('') + '</select></div>').join('') + '</section>';
+}
+document.addEventListener('change', e => {
+  const el = e.target.closest('[data-pend]');
+  if (!el || !el.value) return;
+  const s = fin().months[el.dataset.key].spends.find(x => x.id === el.dataset.pend);
+  if (!s) return;
+  s.cat = el.value; save(); render(); toast('Clasificado en ' + s.cat + '.');
+});
 // Devuelve el tipo elegido; si es nuevo, lo guarda para la próxima vez.
 function readCat(fd, n) {
   const i = n == null ? '' : n;

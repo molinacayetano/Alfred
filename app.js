@@ -488,11 +488,13 @@ function renderAgenda() {
     '<div class="grid">' +
     (typeof commandCard === 'function' ? commandCard('agenda') : '') +
     '<section class="card"><div class="cal-head"><button class="icon-btn" data-act="calNav" data-d="-1">‹</button><span class="m">' + monthName + '</span>' +
-    '<button class="icon-btn" data-act="calNav" data-d="1">›</button></div>' + cal + '</section>' +
+    '<button class="icon-btn" data-act="calNav" data-d="1">›</button>' +
+    (calSel !== t || calMonth.slice(0, 7) !== t.slice(0, 7) ? '<button class="btn ghost" data-act="calToday">Hoy</button>' : '') + '</div>' + cal + '</section>' +
     '<section class="card"><h3>' + fmtLong(calSel) + '</h3>' +
     dayF.map(f => { const o = nextOcc(f); return '<div class="alert"><span class="ic">' + kindIcon(f.kind) + '</span><div>' + esc(fechaLabel(f, o)) + '</div></div>'; }).join('') +
     (dayTasks.length ? dayTasks.map(taskRow).join('') : (dayF.length ? '' : '<div class="empty">Nada este día.</div>')) +
-    '<form class="quick" data-form="dayTask"><input name="text" placeholder="Añadir tarea a este día…" autocomplete="off"><button class="btn">+</button></form></section>' +
+    '<form class="quick" data-form="dayTask"><input name="text" placeholder="Añadir tarea a este día…" autocomplete="off"><button class="btn">+</button></form>' +
+    '<form class="quick" data-form="dayCumple"><input name="name" placeholder="🎂 Cumple de…" autocomplete="off"><button class="btn">+</button></form></section>' +
     '<section class="card"><h3>Pendientes</h3>' +
     (late.length ? '<div class="sub-h">Atrasadas</div>' + late.map(taskRow).join('') : '') +
     (future.length ? '<div class="sub-h">Próximas</div>' + future.map(taskRow).join('') : '') +
@@ -775,6 +777,7 @@ const ACTIONS = {
     });
   },
   calNav(el) { calMonth = addMonths(calMonth, Number(el.dataset.d)); render(); },
+  calToday() { calSel = today(); calMonth = calSel.slice(0, 8) + '01'; render(); },
   calPick(el) { calSel = el.dataset.date; if (calSel.slice(0, 7) !== calMonth.slice(0, 7)) calMonth = calSel.slice(0, 8) + '01'; render(); },
   newFecha() {
     openModal('Nueva fecha importante', fechaForm(), fd => {
@@ -897,6 +900,10 @@ const FORMS = {
   dayTask(fd) {
     const text = String(fd.get('text')).trim(); if (!text) return;
     S.tasks.push({ id: uid(), text, date: calSel, time: null, done: false, doneAt: null }); save(); render();
+  },
+  dayCumple(fd) {
+    const name = String(fd.get('name')).trim(); if (!name) return;
+    S.fechas.push({ id: uid(), name, kind: 'cumple', md: calSel.slice(5), year: null, ideas: [] }); save(); render(); toast('Cumpleaños apuntado.');
   },
   noDateTask(fd) {
     const text = String(fd.get('text')).trim(); if (!text) return;

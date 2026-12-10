@@ -240,6 +240,61 @@ function parseEdit(s, base) {
   return { type: 'edit', op, name, newName, date, time, ids: found.map(x => x.t.id) };
 }
 
+/* ---------- Varias tareas a la vez, como a una secretaria ---------- */
+const BULK = /^(?:me )?(c[aá]mbia(?:me|r)?|mu[eé]ve(?:me)?|mover|p[aá]sa(?:me|r)?|apl[aá]za(?:me|r)?|posp[oó]n(?:me|er)?|retr[aá]sa(?:me|r)?|adel[aá]nta(?:me|r)?)\s+(?:todas\s+)?(?:las|mis)\s+(?:tareas|cosas)(?:\s+pendientes)?(?=\s|$)(.*)$/i;
+const ASKLIST = /^(?:(?:d[ií]me |ens[eé][ñn]ame )?(?:qu[eé]|cu[aá]les)\s+(?:(?:tareas|cosas)\s+)?(?:tengo|hay)|(?:d[ií]me|ens[eé][ñn]ame|l[eé]eme) (?:las |mis )?tareas)(?=\s|$)(.*)$/i;
+// «hoy», «del lunes», «atrasadas»…
+function dayWord(s, base) {
+  if (/atrasad|pendientes de antes/i.test(s)) return 'late';
+  if (/(^|\s)ayer(\s|$)/i.test(s)) return addDays(base, -1);
+  return takeDate(' ' + s + ' ', base).date;
+}
+function parseBulk(s, base) {
+  let m = s.match(ASKLIST);
+  if (m) return { type: 'list', date: dayWord(m[1], base) || base };
+  if (!(m = s.match(BULK))) return null;
+  let rest = m[2];
+  const keep = /(?:a la )?(?:misma hora|mismas horas)/i.test(rest);
+  rest = rest.replace(/,?\s*(?:a la |a las )?(?:misma hora|mismas horas)/i, '');
+  const t = takeTime(rest); rest = tidy(t.rest);
+  const cut = rest.match(/^(.*?)(?:^|\s)(?:a|al|para|hasta)(?:\s+el)?\s+(.+)$/i);
+  const from = tidy((cut ? cut[1] : rest).replace(/^(?:que )?(?:tengo |hay )?(?:de |del |para )?(?:el )?(?:d[ií]a )?/i, ''));
+  const src = (from && dayWord(from, base)) || base;
+  let to = cut ? dayWord(cut[2], base) : null;
+  // «del lunes al viernes»: el viernes de después de ese lunes.
+  if (to && src !== 'late' && to < src && new RegExp(WEEKDAYS.join('|'), 'i').test(cut[2])) to = dayWord(cut[2], src);
+  return { type: 'bulk', from: src, to, time: t.time, keep };
+}
+const bulkDay = d => d === today() ? 'hoy' : d === addDays(today(), 1) ? 'mañana' : 'el ' + fmtLong(d);
+const tasksOf = d => S.tasks.filter(x => !x.done && (d === 'late' ? x.date && x.date < today() : x.date === d)).sort(taskSort);
+const sir = () => S.settings.trato || 'señor';
+function showList(c) {
+  const list = tasksOf(c.date), cuando = c.date === 'late' ? 'atrasadas' : 'para ' + bulkDay(c.date);
+  openModal(list.length ? capital(sir()) + ', esto tiene ' + cuando : 'Nada ' + cuando + ', ' + sir(),
+    list.length ? list.map(x => '<div class="row"><span class="label">' + esc(x.text) + '</span><span class="meta">' + (x.time || 'sin hora') + '</span></div>').join('') +
+      '<p class="note">Puede decirme: «pasa las tareas de hoy a mañana a la misma hora».</p>' : '<p class="note">Tiene el hueco libre.</p>', () => {}, 'Entendido');
+}
+function confirmBulk(c) {
+  const list = tasksOf(c.from), de = c.from === 'late' ? 'atrasadas' : 'de ' + bulkDay(c.from);
+  if (!list.length) return toast('No tiene tareas pendientes ' + de);
+  const opt = (v, text, sel) => '<option value="' + v + '"' + (sel ? ' selected' : '') + '>' + text + '</option>';
+  const mode = c.time ? 'new' : c.keep ? 'keep' : '';
+  const ask = !c.to ? '¿A qué día las paso, ' + sir() + '?' : !mode ? '¿A qué hora las pongo, ' + sir() + '?' : 'Voy a pasarlas ' + (c.to === 'late' ? '' : 'a ' + bulkDay(c.to)) + '. ¿Confirma?';
+  openModal(list.length === 1 ? 'Mover 1 tarea ' + de : 'Mover ' + list.length + ' tareas ' + de,
+    '<p class="note"><b>' + esc(ask) + '</b></p>' +
+    list.map(x => '<label class="row"><input type="checkbox" name="t_' + x.id + '" checked><span class="label">' + esc(x.text) + '</span><span class="meta">' + (x.time || 'sin hora') + '</span></label>').join('') +
+    '<div class="field-row">' + field('Nuevo día', inp('date', c.to === 'late' ? '' : c.to, 'type="date" required')) +
+    field('Hora', '<select class="input" name="mode" required>' + opt('', '¿Cuál?', !mode) + opt('keep', 'La misma de cada una', mode === 'keep') + opt('new', 'Otra hora', mode === 'new') + '</select>') + '</div>' +
+    field('Otra hora', inp('time', c.time, 'type="time"'), 'Solo si elige «Otra hora».'), fd => {
+    const mv = list.filter(x => fd.get('t_' + x.id)), date = String(fd.get('date')), how = String(fd.get('mode')), time = String(fd.get('time') || '');
+    if (!mv.length) { toast('No ha marcado ninguna'); return false; }
+    if (!date || !how) { toast(!date ? 'Elija el día' : 'Dígame la hora'); return false; }
+    if (how === 'new' && !time) { toast('Escriba la hora'); return false; }
+    mv.forEach(x => { x.date = date; if (how === 'new') x.time = time; });
+    afterSaved(mv.length === 1 ? 'Tarea movida.' : mv.length + ' tareas movidas.');
+  }, 'Mover');
+}
+
 /* ---------- Entender la frase ---------- */
 const TASK_MARK = /(^|\s)(?:(?:una|la|esta|otra|el|este|un) )?(?:nuev[ao] )?(?:tarea|recordatorio)(?: nuev[ao])?(?: (?:que (?:es|sea|diga|se llame)|llamad[ao]|con el nombre(?: de)?))?(?=[\s,.:]|$)/i;
 function parseCommand(text, base) {
@@ -248,6 +303,8 @@ function parseCommand(text, base) {
   const asked = stripAsk(clean);
   if (!asked.s) return null;
 
+  const bulk = parseBulk(clean, base);
+  if (bulk) return bulk;
   const edit = parseEdit(clean, base);
   if (edit) return edit;
   const spend = parseSpend(asked.s, base);
@@ -347,7 +404,7 @@ function confirmSpend(c) {
   openModal(many ? '¿Apunto estos gastos?' : '¿Apunto este gasto?',
     c.items.map((it, i) => (many ? '<div class="sub-h">Gasto ' + (i + 1) + '</div>' : '') +
       field('Importe (€)', moneyInput('amount' + i, amtText(it.amount)), many ? 'Vacío = no lo apunto' : '') +
-      field('Tipo de gasto', catFields(guessCat(it.what), i)) + field('Detalle (opcional)', inp('note' + i, it.what))).join('') +
+      field('Tipo de gasto', catFields(guessCat(it.what), i), guessCat(it.what) ? '' : 'Si lo deja vacío, queda por clasificar.') + field('Detalle (opcional)', inp('note' + i, it.what))).join('') +
     field('Fecha', inp('date', c.date, 'type="date" required')), fd => {
     const date = String(fd.get('date')), w = findWeek(date);
     if (!w) { toast('Esa fecha no está en ningún mes de Finanzas'); return false; }
@@ -356,18 +413,21 @@ function confirmSpend(c) {
       const raw = String(fd.get('amount' + i) || '').trim();
       if (!raw) continue;
       if (!(evalAmt(raw) > 0)) { toast('Importe no válido'); return false; }
-      const cat = readCat(fd, i); if (!cat) { toast('Elija el tipo de gasto'); return false; }
+      const cat = readCat(fd, i); // sin tipo: queda «por clasificar»
       const sp = { id: uid(), week: w.i, cat, note: String(fd.get('note' + i) || '').trim(), date };
       setAmount(sp, raw); out.push(sp);
     }
     if (!out.length) { toast('No hay ningún importe'); return false; }
     fin().months[w.key].spends.push(...out);
-    afterSaved(out.length > 1 ? out.length + ' gastos apuntados.' : 'Apuntado en ' + (out[0].cat || 'gastos') + '.');
+    const pend = out.filter(x => !x.cat).length;
+    afterSaved(pend ? 'Apuntado. Queda por clasificar.' : out.length > 1 ? out.length + ' gastos apuntados.' : 'Apuntado en ' + out[0].cat + '.');
   }, 'Apuntar');
 }
 function confirmCommand(c) {
   if (c.type === 'tasks') return confirmTasks(c);
   if (c.type === 'edit') return confirmEdit(c);
+  if (c.type === 'bulk') return confirmBulk(c);
+  if (c.type === 'list') return showList(c);
   if (c.type === 'spend') return confirmSpend(c);
   if (c.type === 'help') return toast(c.text);
   openModal(c.kind === 'cumple' ? '¿Apunto este cumpleaños?' : '¿Apunto este aniversario?',
@@ -380,7 +440,7 @@ function confirmCommand(c) {
 }
 const CMD_EXAMPLES = {
   hoy: '«para mañana apunta la tarea de llamar al taller», «pasa lo del taller al viernes», «ya he hecho lo del taller», «he gastado 3 en café y 12 en comida».',
-  agenda: '«apúntame el jueves a las 5 ir al dentista», «cambia la tarea del dentista al lunes», «borra la tarea del dentista», «el 12 de mayo es el cumple de Ana».',
+  agenda: '«pasa las tareas de hoy a mañana a la misma hora», «qué tengo mañana», «apúntame el jueves a las 5 ir al dentista», «cambia la tarea del dentista al lunes», «borra la tarea del dentista», «el 12 de mayo es el cumple de Ana».',
   trade: '«gasto de Amazon de 35 en publicidad», «40 euros de la cuenta del coche en la ITV, gasté», «he gastado 12 de Trade Republic en un vuelo».',
   finanzas: '«he gastado 3,80 en café», «ayer pagué 20 de gasolina», «gasto de Amazon de 35 en publicidad», «40 euros de la cuenta del coche en la ITV».'
 };

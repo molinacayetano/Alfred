@@ -18,10 +18,14 @@ function hojaTerms(text) {
   return s.match(/[+-]?\d+(\.\d+)?/g).map(Number);
 }
 const hojaSum = terms => terms.length ? '=' + terms.map((t, i) => (i && t >= 0 ? '+' : '') + t).join('') : '';
-// Cómo se escribe un importe en una celda.
-function hojaValue(item) {
-  const terms = item.formula ? hojaTerms(item.formula) : null;
-  return terms && r2(sum(terms)) === r2(item.amount) ? hojaSum(terms) : r2(item.amount);
+// Cómo se escribe un importe en una celda: como número, nunca como «=0.92».
+// La hoja está en español y no entiende el punto; un número lo muestra con coma.
+const hojaValue = item => r2(item.amount);
+// La casilla de la semana guarda el total; Alfred recuerda los sumandos.
+function hojaSameSum(slot, v) {
+  if (v === undefined || slot.terms.length > 1) return false;
+  const [terms, note] = JSON.parse(v);
+  return note === slot.note && r2(sum(terms)) === r2(sum(slot.terms));
 }
 
 /* ---------- Leer la pestaña ---------- */
@@ -32,9 +36,12 @@ function hojaRead(grid) {
   const number = a => typeof val(a) === 'number' ? r2(val(a)) : null;
   const slots = {}, out = { slots, raw, number, weeks: 0, list: { last: 0, free: [] }, extra: { last: 0, free: [] } };
   const amountSlot = (id, cell, extra) => {
-    const n = number(cell); if (n == null) return;
+    let n = number(cell);
+    const broken = String(val(cell)).startsWith('#') && !!hojaTerms(raw(cell));
+    if (broken) n = r2(sum(hojaTerms(raw(cell))));
+    if (n == null) return;
     const terms = raw(cell).startsWith('=') ? hojaTerms(raw(cell)) : null;
-    slots[id] = Object.assign({ v: String(n), amount: n, cell, formula: terms && terms.length > 1 ? raw(cell).slice(1).replace(/\./g, ',') : null }, extra);
+    slots[id] = Object.assign({ v: String(n), amount: n, cell, broken, formula: terms && terms.length > 1 ? raw(cell).slice(1).replace(/\./g, ',') : null }, extra);
   };
   amountSlot('s', 'D5');
   for (let r = 6; r <= 12; r++) if (text('C' + r)) amountSlot('a|' + hojaNorm(text('C' + r)), 'D' + r, { name: hojaAlias(text('C' + r)) });
@@ -67,7 +74,7 @@ function hojaRead(grid) {
     const r = row + k, f = raw('G' + r), n = number('G' + r);
     const terms = f === '' ? [] : hojaTerms(f) || (n == null ? [] : [n]);
     const note = text('H' + r);
-    slots['w|' + i + '|' + k] = { v: JSON.stringify([terms.map(r2), note]), terms: terms.map(r2), note, week: i, row: k, cell: 'G' + r, noteCell: 'H' + r };
+    slots['w|' + i + '|' + k] = { v: JSON.stringify([terms.map(r2), note]), terms: terms.map(r2), note, broken: String(val('G' + r)).startsWith('#'), week: i, row: k, cell: 'G' + r, noteCell: 'H' + r };
   }));
   return out;
 }
@@ -107,6 +114,7 @@ function hojaPull(m, id, s, l) {
       return o;
     });
     if (motive(next) !== s.note) next.forEach((x, n) => { x.note = n ? '' : s.note; });
+    next.forEach(x => { if (!x.cat && x.note) x.cat = guessCat(x.note); });
     m.spends = m.spends.filter(x => !l.spends.includes(x)).concat(next);
     return;
   }
@@ -140,11 +148,14 @@ function hojaMerge(m, sheet, base) {
   const set = (celda, valor) => { const antes = sheet.raw(celda); if (String(valor) !== antes) cells.push({ celda, antes, valor }); };
   ids.forEach(id => {
     const s = sheet.slots[id], l = local[id], b = base ? base[id] : undefined;
-    const sv = s ? s.v : undefined, lv = l ? l.v : undefined;
+    let sv = s ? s.v : undefined;
+    const lv = l ? l.v : undefined;
     const kind = id.split('|')[0];
     if (kind === 'w' && (!s || !l)) return;
-    if (sv === lv) { if (sv !== undefined) next[id] = sv; return; }
-    const mine = !first && (sv === b); // la hoja no ha cambiado: manda Alfred
+    if (kind === 'w') { if (hojaSameSum(s, lv)) sv = lv; else if (hojaSameSum(s, b)) sv = b; }
+    const broken = !!(s && s.broken && l); // casilla con #ERROR!: se reescribe
+    if (sv === lv && !broken) { if (sv !== undefined) next[id] = sv; return; }
+    const mine = broken || (!first && sv === b); // la hoja no ha cambiado: manda Alfred
     if (!mine) {
       if (!first && lv !== b) res.conflicts++;
       if (!s && (kind === 'a' || kind === 's' || kind === 'xi')) return;
@@ -154,7 +165,7 @@ function hojaMerge(m, sheet, base) {
     }
     pushed[id] = lv;
     if (b !== undefined) next[id] = b;
-    if (kind === 'w') { set(s.cell, hojaSum(l.terms)); set(s.noteCell, l.note); }
+    if (kind === 'w') { set(s.cell, l.terms.length ? r2(sum(l.terms)) : ''); set(s.noteCell, l.note); }
     else if (s && l) set(s.cell, hojaValue(l.item));
     else if (s) { set(s.cell, ''); set(s.nameCell, ''); } // quitado en Alfred
     else if (kind === 'e' || kind === 'x') { // nuevo en Alfred
@@ -207,7 +218,7 @@ async function hojaMonth(key) {
     Object.entries(r.pushed).forEach(([id, v]) => {
       const now = latest.slots[id];
       if (v === undefined) { if (!now) delete r.next[id]; }
-      else if (now && now.v === v) r.next[id] = v;
+      else if (now && (now.v === v || (now.terms && hojaSameSum(now, v)))) r.next[id] = v;
     });
   }
   hojaDerived(m, latest);
