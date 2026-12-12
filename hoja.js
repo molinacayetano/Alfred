@@ -83,7 +83,11 @@ function hojaRead(grid) {
 const spendRow = (m, s) => s.row != null ? s.row : (spendDay(s, m.weeks[s.week]) >= 4 ? 1 : 0);
 const spendTerms = s => (s.formula && hojaTerms(s.formula)) || [s.amount];
 const uniq = a => a.filter((x, i) => x && a.indexOf(x) === i);
-const motive = list => (uniq(list.map(s => (s.note || '').trim())).join(', ') || uniq(list.map(s => s.cat || '')).join(', '));
+const motive = list => {
+  const label = s => (s.note || '').trim() || s.cat || '';
+  if (list.length < 2) return list.length ? label(list[0]) : '';
+  return list.map(s => (label(s) + ' ' + String(r2(s.amount)).replace('.', ',')).trim()).join(', ');
+};
 function hojaLocal(m, weeks) {
   const slots = { s: { v: String(r2(m.salary)), item: { amount: m.salary, formula: m.salaryFormula } } };
   m.alloc.forEach(a => { slots['a|' + hojaNorm(a.name)] = { v: String(r2(a.amount)), item: a }; });
