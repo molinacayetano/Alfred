@@ -1,5 +1,5 @@
 {
-  "name": "Alfred", "short_name": "Alfred", "lang": "es-ES",
+  "id": "./", "name": "Alfred", "short_name": "Alfred", "lang": "es-ES",
   "start_url": "./", "scope": "./", "display": "standalone",
   "background_color": "#EFE3C2", "theme_color": "#EFE3C2",
   "icons": [
