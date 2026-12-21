@@ -291,8 +291,8 @@ function updateSumBar() {
   if (!b) { b = document.createElement('div'); b.id = 'sumbar'; b.className = 'sumbar'; document.body.appendChild(b); }
   const ids = Object.keys(sumSel), tot = r2(ids.reduce((a, k) => a + sumSel[k], 0));
   b.innerHTML = '<span>' + (ids.length ? ids.length + (ids.length === 1 ? ' elegida' : ' elegidas') : 'Toque las que quiera sumar') + '</span><b>' + money(tot) + '</b>' +
-    (ids.length ? '<button type="button" class="icon-btn" data-act="finSumClear" title="Quitar la selección" aria-label="Quitar la selección">×</button><button type="button" class="btn small" data-act="finSumDone">Completado</button>' : '') +
-    '<button type="button" class="btn small ghost" data-act="finSumMode">Listo</button>';
+    (ids.length ? '<button type="button" class="btn small" data-act="finSumDone">Completado</button>' : '') +
+    '<button type="button" class="icon-btn" data-act="finSumClear" title="Cerrar" aria-label="Cerrar">×</button>';
 }
 document.addEventListener('click', e => {
   if (!sumMode) return;
@@ -644,7 +644,7 @@ Object.assign(ACTIONS, {
   finDonut(el) { openModal('Reparto de ' + monthLabel(el.dataset.key).toLowerCase(), bigDonut(el.dataset.key), () => {}, 'Cerrar'); },
   finSeg(el) { showSeg(el); const b = el.closest('.big-donut'); if (b && b.dataset.key) openPop(el.dataset.n, segDetail(b.dataset.key, el.dataset.n)); },
   closePop() { closePop(); },
-  finSumClear() { sumSel = {}; render(); updateSumBar(); },
+  finSumClear() { const had = Object.keys(sumSel).length; if (!had) sumMode = false; sumSel = {}; render(); updateSumBar(); },
   finSumDone() {
     const key = selKey(), m = fin().months[key]; let n = 0;
     Object.keys(sumSel).forEach(k => {
