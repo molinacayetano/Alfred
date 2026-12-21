@@ -7,7 +7,7 @@
    Una fórmula de la hoja nunca se pisa. Los datos del usuario no van aquí.
    ========================================================= */
 const cuC = () => { const f = fin(); f.cuentas = f.cuentas || {}; return f.cuentas; };
-let cuStatus = '', cuBusy = null, cuTimer = null, cuQuiet = false;
+let cuNeedsUpdate = false, cuStatus = '', cuBusy = null, cuTimer = null, cuQuiet = false;
 const cuSave = () => { cuQuiet = true; try { save(); } finally { cuQuiet = false; } };
 const usd = n => (n == null ? '—' : num(n) + ' $');
 const cuLeft = v => (v == null || v === '' ? null : Number(v));
@@ -36,6 +36,14 @@ function cuApplyPot() {
   if (!p || p.balance !== t.all) { f.pots.Amazon = { balance: t.all, date: today() }; }
 }
 
+/* ---------- Ingresos que se marcan en Alfred y hay que sumar en la hoja ---------- */
+const CU_KIND = { 'Amazon': 'amazon', 'Viajes': 'viajes', 'Emergencias / coche': 'coche' };
+function cuQueue(potName, amount) {
+  const kind = CU_KIND[potName], c = cuC();
+  if (!kind || !c.url || !amount) return;
+  (c.cola = c.cola || []).push({ id: uid(), pot: kind, cantidad: r2(amount) });
+}
+
 /* ---------- Hablar con la hoja ---------- */
 async function cuCall(body) {
   const c = cuC();
@@ -50,7 +58,8 @@ async function cuSyncOnce() {
   let d = await cuCall({ op: 'leer' });
   const base = (c.base = c.base || {});
   base.amazon = base.amazon || {}; base.coche = base.coche || {};
-  const ch = { amazon: [], viajes: null, poner: [], borrar: [], nuevas: [] };
+  const ch = { amazon: [], viajes: null, poner: [], borrar: [], nuevas: [], sumar: (c.cola || []).slice() };
+  const cola = ch.sumar.length > 0;
 
   // Amazon: cuentas con euros y dólares
   const old = c.amazon || [];
@@ -66,7 +75,8 @@ async function cuSyncOnce() {
 
   // Viajes: una cifra
   const vp = f.pots.Viajes, vs = d.viajes ? cuLeft(d.viajes.valor) : null;
-  if (d.viajes && !d.viajes.formula && vp && 'viajes' in base && base.viajes != null && vp.balance !== base.viajes && vs === base.viajes) ch.viajes = { antes: vs, valor: vp.balance };
+  if (ch.sumar.some(x => x.pot === 'viajes')) { /* la hoja suma el ingreso; luego se lee su cifra */ }
+  else if (d.viajes && !d.viajes.formula && vp && 'viajes' in base && base.viajes != null && vp.balance !== base.viajes && vs === base.viajes) ch.viajes = { antes: vs, valor: vp.balance };
   else if (d.viajes && vs != null && (!vp || vp.balance !== vs)) f.pots.Viajes = { balance: vs, date: today() };
 
   // Coche: lista de gastos
@@ -84,9 +94,19 @@ async function cuSyncOnce() {
   });
   S.car.expenses.filter(e => !e.sh && e.amount > 0).forEach(e => ch.nuevas.push({ id: e.id, nombre: e.note || e.cat || 'Gasto', cantidad: e.amount }));
 
-  if (ch.amazon.length || ch.viajes || ch.poner.length || ch.borrar.length || ch.nuevas.length) {
+  if (ch.amazon.length || ch.viajes || cola || ch.poner.length || ch.borrar.length || ch.nuevas.length) {
     d = await cuCall(Object.assign({ op: 'cambios' }, ch));
     ch.borrar.forEach(x => delete cb[x.id]);
+    if (cola) {
+      if (Array.isArray(d.aplicadas)) {
+        const ok = {}; d.aplicadas.forEach(id => { ok[id] = 1; });
+        const hechos = ch.sumar.filter(x => ok[x.id]);
+        c.cola = (c.cola || []).filter(x => !ok[x.id]);
+        const sd = d.saldos || {};
+        hechos.forEach(x => { if (x.pot === 'coche' && sd.coche != null && f.pots['Emergencias / coche']) f.pots['Emergencias / coche'].balance = cuLeft(sd.coche); });
+        cuNeedsUpdate = false;
+      } else cuNeedsUpdate = true;
+    }
     (d.asignadas ? Object.entries(d.asignadas) : []).forEach(([id, fila]) => { const e = S.car.expenses.find(x => x.id === id); if (e) e.sh = fila; });
     // Si la hoja rechazó algo porque cambió a la vez, manda la hoja.
     c.amazon.forEach(a => { const r = d.amazon.find(x => x.fila === a.fila); if (r) { a.eur = cuLeft(r.eur); a.usd = cuLeft(r.usd); } });
@@ -101,7 +121,7 @@ function cuSync() {
   if (!cuC().url) return Promise.resolve();
   if (cuBusy) return cuBusy;
   const before = JSON.stringify([fin().cuentas, fin().pots, S.car.expenses]);
-  cuBusy = (async () => { await cuRate(); await cuSyncOnce(); cuStatus = 'Al día con la hoja · ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }); })()
+  cuBusy = (async () => { await cuRate(); await cuSyncOnce(); cuStatus = cuNeedsUpdate ? 'Hay ingresos por sumar en la hoja, pero su programa es antiguo: hay que actualizarlo.' : 'Al día con la hoja · ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }); })()
     .catch(e => { cuStatus = 'No he podido conectar con la hoja (' + e.message + ').'; })
     .then(() => {
       cuBusy = null;
@@ -117,7 +137,7 @@ save = function () { cuSaveBefore(); if (!cuQuiet && cuC().url) cuSoon(4000); };
 
 /* ---------- El programa que va dentro de la hoja ---------- */
 function cuentasScript(key) {
-  return `// Alfred: lee y escribe Amazon, Coche y Viajes. No toca nada más ni pisa fórmulas.
+  return `// Alfred: lee y escribe Amazon, Coche y Viajes, y suma los ingresos que se marcan en Alfred. No pisa fórmulas: a una fórmula le añade el ingreso al final.
 const CLAVE = '${key}';
 
 function doPost(e) {
@@ -132,6 +152,7 @@ function doPost(e) {
     const base = libro.getSheetByName('DINEROS TRADEREPUBLIC');
     if (!amz || !cocheH || !base) return salida({ error: 'faltan pestañas (DINEROS AMAZON, COCHE o DINEROS TRADEREPUBLIC)' });
     let asignadas = {};
+    let aplicadas = [];
     if (q.op === 'cambios') {
       (q.amazon || []).forEach(function (c) {
         if (c.fila < 2 || c.fila > 20 || (c.col !== 'A' && c.col !== 'C')) return;
@@ -144,6 +165,19 @@ function doPost(e) {
         const f = filaViajes(base);
         if (f) { const r = base.getRange('A' + f); if (!r.getFormula() && num(r.getValue()) === num(q.viajes.antes)) r.setValue(Number(q.viajes.valor)); }
       }
+      (q.sumar || []).forEach(function (c) {
+        const prop = PropertiesService.getScriptProperties();
+        const hechos = JSON.parse(prop.getProperty('hechos') || '[]');
+        if (hechos.indexOf(c.id) >= 0) { aplicadas.push(c.id); return; }
+        const f = filaPote(base, c.pot);
+        if (!f || !isFinite(Number(c.cantidad))) return;
+        const r = base.getRange('A' + f), x = Number(c.cantidad), fo = r.getFormula();
+        if (fo) r.setFormula(fo + (x < 0 ? '-' : '+') + String(Math.abs(x)));
+        else r.setValue(Math.round(((Number(r.getValue()) || 0) + x) * 100) / 100);
+        aplicadas.push(c.id);
+        hechos.push(c.id);
+        prop.setProperty('hechos', JSON.stringify(hechos.slice(-300)));
+      });
       (q.poner || []).forEach(function (c) {
         if (c.fila < 3 || c.fila > 300) return;
         const n = cocheH.getRange('B' + c.fila), m = cocheH.getRange('C' + c.fila);
@@ -167,7 +201,10 @@ function doPost(e) {
       });
     }
     SpreadsheetApp.flush();
-    return salida(leer(amz, cocheH, base, asignadas));
+    const res = leer(amz, cocheH, base, asignadas);
+    res.aplicadas = aplicadas;
+    res.saldos = { amazon: valorPote(base, 'amazon'), viajes: valorPote(base, 'viajes'), coche: valorPote(base, 'coche') };
+    return salida(res);
   } finally {
     lock.releaseLock();
   }
@@ -192,6 +229,12 @@ function leer(amz, cocheH, base, asignadas) {
   }
   return out;
 }
+function filaPote(base, pot) {
+  const b = base.getRange('B1:B12').getValues();
+  for (let i = 0; i < b.length; i++) if (String(b[i][0]).trim().toLowerCase().indexOf(pot) === 0) return i + 1;
+  return 0;
+}
+function valorPote(base, pot) { const f = filaPote(base, pot); return f ? base.getRange('A' + f).getValue() : null; }
 function filaViajes(base) {
   const b = base.getRange('B1:B12').getValues();
   for (let i = 0; i < b.length; i++) if (String(b[i][0]).trim().toLowerCase().indexOf('viajes') === 0) return i + 1;

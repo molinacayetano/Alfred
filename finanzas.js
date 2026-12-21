@@ -119,6 +119,8 @@ function readCat(fd, n) {
 }
 const onlyNums = t => /^[\d\s.,+*\/()\-]*$/.test(t || '');
 const noTransfer = a => /^gasto semanal/i.test((a.name || '').trim());
+// A qué ahorro de Trade Republic va un destino de la paga extra (por su nombre).
+const extraPot = i => /amazon/i.test(i.name) ? 'Amazon' : /viaje/i.test(i.name) ? 'Viajes' : /coche|emergencia/i.test(i.name) ? 'Emergencias / coche' : '';
 const noExtraTick = i => /regalo/i.test(i.name || '');
 const spendTitle = s => esc(s.cat || s.note || 'Sin tipo') + (s.cat && s.note ? '<small class="sub">' + esc(s.note) + '</small>' : '');
 function spendForm(key, rows, cur) {
@@ -398,7 +400,7 @@ function extraCard(key, m) {
   const tk = m.extra.items.filter(i => i.amount > 0 && !noExtraTick(i)), pend = sum(tk.filter(i => !i.done), i => i.amount);
   return '<section class="card c-extra"><h3>Paga extra <span class="count">' + money(m.extra.income) + '</span></h3>' +
     (tk.length ? '<p class="note">Marque ✓ cuando haya hecho cada envío. ' + tk.filter(i => i.done).length + ' de ' + tk.length + ' hechos' + (pend ? ' · faltan ' + money(pend) : ' · todo hecho') + '.</p>' : '') +
-    sumBtn() + m.extra.items.map(i => '<div class="row tx' + (i.done ? ' tx-done' : '') + '"' + sumAttr('x' + i.id, i.amount) + '>' + (noExtraTick(i) ? '' : '<span class="box" data-act="finTickX" data-key="' + key + '" data-id="' + i.id + '">✓</span>') + '<span class="label" data-act="finEditExtra" data-key="' + key + '" data-id="' + i.id + '">' + esc(i.name) + sumSub(i) + (i.done ? '<small class="sub"><em>Hecho el ' + fmtShort(i.done.date) + '</em></small>' : '') + '</span><span class="meta">' + money(i.amount) + '</span>' + addBtn('extra', i.id, key) +
+    sumBtn() + m.extra.items.map(i => '<div class="row tx' + (i.done ? ' tx-done' : '') + '"' + sumAttr('x' + i.id, i.amount) + '>' + (noExtraTick(i) ? '' : '<span class="box" data-act="finTickX" data-key="' + key + '" data-id="' + i.id + '">✓</span>') + '<span class="label" data-act="finEditExtra" data-key="' + key + '" data-id="' + i.id + '">' + esc(i.name) + sumSub(i) + (i.done ? '<small class="sub"><em>Hecho el ' + fmtShort(i.done.date) + (i.done.added ? ' · sumado al ahorro' : '') + '</em></small>' : '') + '</span><span class="meta">' + money(i.amount) + '</span>' + addBtn('extra', i.id, key) +
       '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="extra" data-id="' + i.id + '">×</button></div>').join('') +
     '<div style="margin-top:10px"><button class="btn small ghost" data-act="finAddExtra" data-key="' + key + '">+ Destino</button></div>' +
     '<div class="sum-line"><span>Queda</span><b>' + money(m.extra.income - used) + '</b></div></section>';
@@ -640,19 +642,26 @@ Object.assign(ACTIONS, {
   finSumMode() { sumMode = !sumMode; sumSel = {}; render(); updateSumBar(); },
   finTickX(el) {
     const m = fin().months[el.dataset.key], i = byId(m.extra.items, el.dataset.id);
-    if (i.done) { delete i.done; save(); render(); toast('Desmarcado'); return; }
-    i.done = { date: today() }; save(); render(); toast('Hecho');
+    const f = fin(), pn = extraPot(i), p = pn && f.pots[pn];
+    if (i.done) {
+      if (i.done.added && p) { p.balance = r2(p.balance - i.done.added); delete p.formula; if (typeof cuQueue === 'function') cuQueue(i.done.pot, -i.done.added); }
+      delete i.done; save(); render(); toast('Desmarcado'); return;
+    }
+    const counts = pn && el.dataset.key >= (f.firstMonth || el.dataset.key);
+    i.done = { date: today(), added: counts && p ? i.amount : 0, pot: pn || '' };
+    if (i.done.added) { p.balance = r2(p.balance + i.done.added); p.date = today(); delete p.formula; if (typeof cuQueue === 'function') cuQueue(pn, i.done.added); }
+    save(); render(); toast(i.done.added ? 'Hecho. ' + pn + ': ' + money(p.balance) : 'Hecho');
   },
   finTick(el) {
     const f = fin(), key = el.dataset.key, a = byId(f.months[key].alloc, el.dataset.id);
     if (a.done) {
       const p = f.pots[a.done.pot];
-      if (a.done.added && p) { p.balance = r2(p.balance - a.done.added); delete p.formula; }
+      if (a.done.added && p) { p.balance = r2(p.balance - a.done.added); delete p.formula; if (typeof cuQueue === 'function') cuQueue(a.done.pot, -a.done.added); }
       delete a.done; save(); render(); toast('Desmarcado'); return;
     }
     const isPot = !NOT_POTS.includes(a.name), counts = isPot && key >= (f.firstMonth || key), p = f.pots[a.name];
     a.done = { date: today(), added: counts && p ? xferAmt(key, a) : 0, pot: a.name };
-    if (a.done.added) { p.balance = r2(p.balance + a.done.added); p.date = today(); delete p.formula; }
+    if (a.done.added) { p.balance = r2(p.balance + a.done.added); p.date = today(); delete p.formula; if (typeof cuQueue === 'function') cuQueue(a.name, a.done.added); }
     save(); render();
     toast(a.done.added ? 'Hecho. ' + a.name + ': ' + money(p.balance) : counts && !p ? 'Hecho. Sin saldo en ' + a.name + ': no sumo nada.' : 'Hecho');
   },
@@ -682,7 +691,7 @@ Object.assign(ACTIONS, {
     const m = fin().months[el.dataset.key], a = byId(m.alloc, el.dataset.id);
     amountModal('Editar apartado', a, true, (v, n, fx) => {
       const p = a.done && a.done.added ? fin().pots[a.done.pot] : null;
-      if (p) { p.balance = r2(p.balance + v - a.done.added); a.done.added = v; }
+      if (p) { if (typeof cuQueue === 'function') cuQueue(a.done.pot, v - a.done.added); p.balance = r2(p.balance + v - a.done.added); a.done.added = v; }
       put(a, v, fx); a.name = n; syncWeekly(m);
     });
   },
