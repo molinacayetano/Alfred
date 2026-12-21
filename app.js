@@ -179,6 +179,19 @@ function carNext(it) {
   return out;
 }
 const everyText = it => [it.everyKm ? num(it.everyKm) + ' km' : '', it.everyMonths ? (it.everyMonths % 12 === 0 ? it.everyMonths / 12 + ' ' + plural(it.everyMonths / 12, 'año', 'años') : it.everyMonths + ' meses') : ''].filter(Boolean).join(' o ');
+function cocheFondoCard() {
+  if (typeof fin !== 'function') return '';
+  const f = fin(), p = f.pots['Emergencias / coche'];
+  if (!p) return '';
+  const done = [];
+  Object.entries(f.months || {}).forEach(([k, m]) => (m.alloc || []).forEach(a => { if (a.done && a.done.pot === 'Emergencias / coche' && a.done.added) done.push({ k, d: a.done.date, v: a.done.added }); }));
+  done.sort((a, b) => b.d.localeCompare(a.d));
+  const gastado = S.car.expenses.filter(e => e.date.startsWith(String(expYear))).reduce((s, e) => s + Number(e.amount), 0);
+  return '<section class="card"><h3>Ahorro del coche</h3><div class="total-big">' + eur(p.balance) + '</div>' +
+    '<p class="note">Se actualiza solo al marcar la transferencia del coche en Finanzas (y en su hoja de Google).</p>' +
+    (done.length ? '<div class="sub-h">Últimas transferencias</div>' + done.slice(0, 4).map(x => '<div class="row"><span class="label">Transferido</span><span class="meta">' + fmtShort(x.d) + '</span><span class="meta">' + eur(x.v) + '</span></div>').join('') : '') +
+    '<p class="note">Gastado en ' + expYear + ': ' + eur(gastado) + '</p></section>';
+}
 function planCard() {
   const rows = S.car.items.map(it => ({ it, n: carNext(it), st: carStatus(it) }));
   const dated = rows.filter(r => r.n.date || r.n.dueKm != null).sort((a, b) => (a.n.date || '9999').localeCompare(b.n.date || '9999'));
@@ -549,6 +562,7 @@ function renderCoche() {
       '<div class="row"><span class="label">' + esc(e.cat) + (e.note ? ' · ' + esc(e.note) : '') + '</span><span class="meta">' + fmtShort(e.date) + '</span>' +
       '<span class="meta">' + eur(e.amount) + '</span><button class="icon-btn del" data-act="delExpense" data-id="' + e.id + '">×</button></div>').join('') : '') +
     '</section>' +
+    cocheFondoCard() +
     planCard() +
     '<section class="card wide"><h3>Mantenimiento <button class="btn small ghost" data-act="newItem">+ Añadir</button></h3>' +
     '<p class="note">Los plazos salen de su manual, de usted o de la ley. Los marcados «orientativo» salen de internet. Lo que llegue antes, km o tiempo, manda. Pulse ✎ para apuntar cada cuánto toca y cuándo se hizo por última vez.</p>' +
