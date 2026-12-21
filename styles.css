@@ -685,3 +685,44 @@ textarea.input { resize: vertical; width: 100%; line-height: 1.5; }
 
 .row .input.pend { width: auto; max-width: 46%; }
 .cal-head .btn { padding: 4px 12px; margin-left: 8px; }
+
+/* ===== Paletas (tema.js) ===== */
+.tema-sw { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); right: 14px; z-index: 30; width: 46px; height: 22px; border-radius: 11px; background: var(--card); border: 1.5px solid var(--line); cursor: pointer; padding: 0; opacity: .85; }
+.tema-sw:hover { opacity: 1; }
+.tema-sw i { position: absolute; top: 2px; left: 3px; width: 15px; height: 15px; border-radius: 50%; background: var(--accent); transition: left .2s; }
+.tema-sw[data-i="1"] i { left: 14px; } .tema-sw[data-i="2"] i { left: 25px; }
+.tema-opts { display: flex; gap: 10px; margin-top: 10px; }
+.tema-opts button { flex: 1; border: 2px solid var(--line); background: var(--bg); color: var(--text); border-radius: 12px; padding: 8px 4px; font: inherit; font-size: 12px; cursor: pointer; }
+.tema-opts button.on { border-color: var(--accent); }
+.tema-opts span { display: block; height: 14px; border-radius: 7px; margin-bottom: 5px; }
+
+html[data-tema="crema"], html[data-tema="negro"] { --radius: 20px; }
+html[data-tema="crema"] {
+  --bg: #EFE3C2; --card: #F7EFD8; --card2: #E8D9AE; --line: #C9A227; --text: #3A1A1F; --text2: #4d2a2f; --muted: #7a6a5a;
+  --accent: #7A1F2E; --accent2: #5E1622; --ok: #3E7B3F; --warn: #A66A00; --danger: #B3321F; --pink: #A8445E; --blue: #2F6E9E; --teal: #1F7A6C; --violet: #6D4A9E;
+}
+html[data-tema="negro"] {
+  --bg: #0E0B0C; --card: #1A1214; --card2: #26191C; --line: #4A1A22; --text: #EFE3C2; --text2: #D9CDAE; --muted: #A89A86;
+  --accent: #A8323F; --accent2: #7A1F2E; --ok: #8FDB97; --warn: #D9B84A; --danger: #FF7F66;
+}
+html[data-tema="crema"] .tabbar { background: rgba(239,227,194,0.95); }
+html[data-tema="negro"] .tabbar { background: rgba(14,11,12,0.95); }
+html[data-tema="crema"] .brand-mark, html[data-tema="negro"] .brand-mark { background: var(--card2); }
+html[data-tema="crema"] .row + .row, html[data-tema="crema"] .alert + .alert, html[data-tema="crema"] .fecha + .fecha, html[data-tema="crema"] .maint + .maint, html[data-tema="crema"] .plan-row + .plan-row { border-top-color: rgba(201,162,39,0.45); }
+html[data-tema="negro"] .row + .row, html[data-tema="negro"] .alert + .alert, html[data-tema="negro"] .fecha + .fecha, html[data-tema="negro"] .maint + .maint, html[data-tema="negro"] .plan-row + .plan-row { border-top-color: rgba(122,31,46,0.5); }
+html[data-tema="crema"] .is-done .label, html[data-tema="crema"] .cal .d.other { color: #9a8a6a; }
+html[data-tema="negro"] .is-done .label, html[data-tema="negro"] .cal .d.other { color: #7d6f60; }
+html[data-tema="crema"] .box, html[data-tema="negro"] .box { border-color: var(--muted); }
+html[data-tema="crema"] .bars .fillbar, html[data-tema="negro"] .bars .fillbar { background: var(--card2); }
+html[data-tema="crema"] .bars .fillbar.hi, html[data-tema="negro"] .bars .fillbar.hi { background: var(--accent); }
+html[data-tema="crema"] .heat .cell, html[data-tema="negro"] .heat .cell { background: var(--card2); }
+html[data-tema="crema"] .heat .cell.l1 { background: #D9B84A; } html[data-tema="crema"] .heat .cell.l2 { background: #B9803A; }
+html[data-tema="negro"] .heat .cell.l1 { background: #4A1A22; } html[data-tema="negro"] .heat .cell.l2 { background: #7A1F2E; }
+html[data-tema="crema"] .sem-tab.on, html[data-tema="crema"] .sem-tab.on b, html[data-tema="negro"] .sem-tab.on, html[data-tema="negro"] .sem-tab.on b, html[data-tema="crema"] .bigbar button, html[data-tema="negro"] .bigbar button { color: var(--bg); }
+html[data-tema="crema"] .fin-tile.tr, html[data-tema="negro"] .fin-tile.tr { background: var(--card); border-color: var(--line); }
+html[data-tema="crema"] .brief-box, html[data-tema="negro"] .brief-box { background: var(--card); }
+html[data-tema="crema"] .orb span, html[data-tema="negro"] .orb span { background: var(--accent); box-shadow: none; color: var(--bg); }
+html[data-tema="crema"] .pos, html[data-tema="crema"] .neg { filter: none; }
+html[data-tema="crema"] .pos { color: #3E7B3F; } html[data-tema="crema"] .neg, html[data-tema="crema"] .sem-tab b.neg, html[data-tema="crema"] .sem-big.neg { color: #B3321F; }
+html[data-tema="crema"] .modal { background: rgba(58,26,31,0.55); }
+html[data-tema="crema"] .tip { background: #3A1A1F; color: #EFE3C2; }
