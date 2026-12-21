@@ -762,3 +762,4 @@ html[data-tema="crema"] .k-save { background: #6D4A9E !important; } html[data-te
 .rest-bar { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; margin: 6px 0 10px; padding: 10px 14px; border-radius: 12px; background: var(--card, #f7eed7); border: 1px solid var(--muted); box-shadow: 0 2px 8px rgba(0,0,0,.12); font-size: 15px; }
 .rest-bar b { font-family: var(--mono); font-size: 18px; }
 .rest-bar.neg b { color: var(--danger, #b3261e); }
+.sumbar { gap: 8px; max-width: 96vw; }
