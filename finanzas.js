@@ -508,7 +508,8 @@ function santanderNow(key) {
     if (a.done) out += xferAmt(key, a);
   });
   const t = totals(m);
-  return r2(m.salary + (m.restAdj || 0) - out - t.list - t.spent);
+  const ex = m.extra ? m.extra.income - sum(m.extra.items.filter(i => i.done), i => i.amount) : 0;
+  return r2(m.salary + (m.restAdj || 0) + ex - out - t.list - t.spent);
 }
 function monthParts(k) {
   const m = fin().months[k], t = totals(m);
