@@ -509,10 +509,12 @@ function santanderParts(key) {
   });
   const t = totals(m), ex = m.extra;
   const exDone = ex ? sum(ex.items.filter(i => i.done), i => i.amount) : 0;
+  const gifts = ex ? sum(ex.items.filter(noExtraTick), i => i.amount) : 0;
   const rows = [
     ['Sueldo', m.salary],
     ['Ajustes y sobrante de la hoja', m.restAdj || 0],
-    ['Paga extra que no está marcada', ex ? r2(ex.income - exDone) : 0],
+    ['Sobrante del gasto semanal del mes anterior', m.carry || 0],
+    ['Paga extra: lo que sigue en el banco', ex ? r2(ex.income - exDone - gifts) : 0],
     ['Préstamo (sale a primeros de mes)', -loan],
     ['Cuota de mentoría', -mentor],
     ['Transferencias ya marcadas ✓', -done],
