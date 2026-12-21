@@ -157,7 +157,7 @@ function finHub(key) {
   let trTotal = null;
   if (typeof TR_POTS !== 'undefined') { const t = trade(); trTotal = r2(sum(Object.keys(TR_POTS), k => (trBal(k) ? trBal(k).balance : 0)) + sum(t.movs.filter(x => x.pot === 'pendiente' && x.apply), x => x.amount) - (typeof cuOutside === 'function' ? cuOutside() : 0)); }
   return '<div class="fin-tiles">' +
-    finTile(FIN_SECS[0], '<div class="ft-big' + (totals(m).rest < 0 ? ' neg' : '') + '">' + money(totals(m).rest) + '</div><small>sobrante de ' + monthLabel(key).toLowerCase() + '</small>' +
+    finTile(FIN_SECS[0], '<div class="ft-big' + (santanderNow(key) < 0 ? ' neg' : '') + '">' + money(santanderNow(key)) + '</div><small>debería haber en Santander · ' + monthLabel(key).toLowerCase() + '</small>' +
       (week ? '<small>Esta semana quedan <b class="' + (week.left < 0 ? 'neg' : 'pos') + '">' + money(week.left) + '</b></small>' : '') + finSpark(monthly, '#4FD1B5', 240, 60) + '<small class="cap">Lo que fue cada mes de ' + year + '</small>') +
     finTile(FIN_SECS[1], '<div class="ft-big">' + (loan.left == null ? '—' : money(loan.left)) + '</div><small>pendiente' + (loan.payment ? ' · cuota ' + money(loan.payment) : '') + '</small>' + (paid != null ? '<div class="progress"><div style="width:' + Math.max(2, paid) + '%"></div></div><small class="cap">Pagado: ' + pct(paid) + '</small>' : '')) +
     finTile(FIN_SECS[2], '<div class="ft-big">' + (amz ? money(amz.balance) : 'Sin saldo') + '</div><small>Amazon' + (amz ? ' · a ' + fmtShortY(amz.date) : ' · falta ponerlo') + '</small>' + (trTotal == null ? '' : '<small class="cap">Total en Trade Republic: ' + money(trTotal) + '</small>')) + '</div>';

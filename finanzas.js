@@ -494,6 +494,22 @@ const xferAmt = (key, a) => {
   const fee = key >= MENTOR_FROM && key <= MENTOR_END ? mentorFee() : null;
   return fee && a.name === fee.name ? r2(a.amount - Math.min(fee.amount, a.amount)) : a.amount;
 };
+// Lo que DEBERÍA haber hoy en Santander: sueldo, menos lo ya sacado (préstamo, cuota de mentoría,
+// transferencias marcadas como hechas, lista de gastos y gasto semanal anotado).
+function santanderNow(key) {
+  const m = fin().months[key];
+  if (!m) return null;
+  const fee = key >= MENTOR_FROM && key <= MENTOR_END ? mentorFee() : null;
+  let out = 0;
+  m.alloc.forEach(a => {
+    if (isWeekly(a)) return;
+    if (/^pr[ée]stamo/i.test((a.name || '').trim())) { out += a.amount; return; }
+    if (fee && a.name === fee.name) out += Math.min(fee.amount, a.amount);
+    if (a.done) out += xferAmt(key, a);
+  });
+  const t = totals(m);
+  return r2(m.salary + (m.restAdj || 0) - out - t.list - t.spent);
+}
 function monthParts(k) {
   const m = fin().months[k], t = totals(m);
   const fee = k >= MENTOR_FROM && k <= MENTOR_END ? mentorFee() : null;
