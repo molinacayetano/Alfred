@@ -324,15 +324,15 @@ function splitCard(key, m) {
     '</section>';
 }
 function expenseCard(key, m) {
-  const block = (kind, title) => {
-    const list = m.expenses.filter(e => e.kind === kind);
+  const block = (kind, title, grp) => {
+    const list = m.expenses.filter(e => grp ? e.group === grp : !e.group && e.kind === kind);
     return groupHead(title, money(sum(list, e => e.amount))) +
       (list.length ? list.map(e => '<div class="row"><span class="label" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '">' + esc(e.name) + sumSub(e) + '</span>' +
         '<span class="meta editable" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '" title="Editar importe">' + money(e.amount) + '</span>' + addBtn('expenses', e.id, key) + '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="expenses" data-id="' + e.id + '">×</button></div>').join('') : '<div class="empty">Nada.</div>');
   };
   return '<section class="card c-exp"><h3>Gastos fijos y libres <span class="count">' + money(totals(m).list) + '</span></h3>' +
     '<div class="rest-bar ' + (totals(m).rest < 0 ? 'neg' : '') + '"><span>Queda disponible</span><b>' + money(totals(m).rest) + '</b></div>' +
-    '<button class="btn small" data-act="finAddExp" data-key="' + key + '">+ Gasto</button>' + block('fijo', 'Fijos') + block('libre', 'Variables y libres') + '</section>';
+    '<button class="btn small" data-act="finAddExp" data-key="' + key + '">+ Gasto</button>' + block('fijo', 'Fijos') + block('libre', 'Variables y libres') + expGroups().filter(g => m.expenses.some(e => e.group === g)).map(g => block('libre', g, g)).join('') + '</section>';
 }
 const NOT_POTS = ['Gasto semanal', 'Préstamo', 'Ayuda a casa'];
 const potAllocs = m => m.alloc.filter(a => !NOT_POTS.includes(a.name));
@@ -754,9 +754,11 @@ Object.assign(ACTIONS, {
     }, 'Crear');
   }
 });
+const expGroups = () => { const o = []; Object.values(fin().months).forEach(mm => mm.expenses.forEach(e => { if (e.group && !o.includes(e.group)) o.push(e.group); })); return o; };
 function expForm(e) {
   return field('Nombre', inp('name', e.name, 'required')) + amountField(amtText(e.amount, e.formula)) +
-    field('Tipo', '<select class="input" name="kind"><option value="fijo"' + (e.kind === 'fijo' ? ' selected' : '') + '>Fijo (se copia cada mes)</option><option value="libre"' + (e.kind !== 'fijo' ? ' selected' : '') + '>Variable o libre</option></select>');
+    field('Tipo', '<select class="input" name="kind"><option value="fijo"' + (e.kind === 'fijo' ? ' selected' : '') + '>Fijo (se copia cada mes)</option><option value="libre"' + (e.kind !== 'fijo' ? ' selected' : '') + '>Variable o libre</option></select>') +
+    field('Categoría', '<select class="input" name="group"><option value="">Normal (Fijos o Variables)</option>' + expGroups().map(g => '<option value="' + esc(g) + '"' + (e.group === g ? ' selected' : '') + '>' + esc(g) + '</option>').join('') + '</select>' + inp('newgroup', '', 'placeholder="o escriba una categoría nueva: Ocio, Casa…"'));
 }
 function spendModal(key, s, isNew) {
   const m = fin().months[key];
@@ -780,7 +782,7 @@ function spendModal(key, s, isNew) {
 }
 function readExp(fd, e) {
   const raw = fd.get('amount'); if (isNaN(evalAmt(raw))) { toast('Importe no válido'); return false; }
-  setAmount(e, raw); e.name = String(fd.get('name')).trim(); e.kind = fd.get('kind');
+  setAmount(e, raw); e.name = String(fd.get('name')).trim(); e.kind = fd.get('kind'); const ng = String(fd.get('newgroup') || '').trim(), gr = ng || fd.get('group'); if (gr) e.group = gr; else delete e.group;
   if (e.name) { save(); render(); }
 }
 FORMS.spend = (fd, form) => {
