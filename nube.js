@@ -100,4 +100,9 @@ document.addEventListener('visibilitychange', () => {
 });
 // Primero intenta traer la nube (máximo 3 segundos) y luego saluda.
 Promise.race([syncNow(), new Promise(r => setTimeout(r, 3000))]).then(briefIfNewDay);
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  // Novedades: si hay versión nueva, la carga sola una vez
+  const hadSW = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW && !sessionStorage.getItem('alfred_recarga')) { sessionStorage.setItem('alfred_recarga', '1'); location.reload(); } });
+}

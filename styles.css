@@ -687,7 +687,7 @@ textarea.input { resize: vertical; width: 100%; line-height: 1.5; }
 .cal-head .btn { padding: 4px 12px; margin-left: 8px; }
 
 /* ===== Paletas (tema.js) ===== */
-.tema-sw { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); right: 14px; z-index: 30; width: 46px; height: 22px; border-radius: 11px; background: var(--card); border: 1.5px solid var(--line); cursor: pointer; padding: 0; opacity: .85; }
+.tema-sw { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 10px); right: 14px; z-index: 30; width: 46px; height: 22px; border-radius: 11px; background: var(--card); border: 1.5px solid var(--line); cursor: pointer; padding: 0; opacity: .85; }
 .tema-sw:hover { opacity: 1; }
 .tema-sw i { position: absolute; top: 2px; left: 3px; width: 15px; height: 15px; border-radius: 50%; background: var(--accent); transition: left .2s; }
 .tema-sw[data-i="1"] i { left: 14px; } .tema-sw[data-i="2"] i { left: 25px; }
@@ -703,14 +703,14 @@ html[data-tema="crema"] {
 }
 html[data-tema="negro"] {
   --bg: #0E0B0C; --card: #1A1214; --card2: #26191C; --line: #4A1A22; --text: #EFE3C2; --text2: #D9CDAE; --muted: #A89A86;
-  --accent: #A8323F; --accent2: #7A1F2E; --ok: #8FDB97; --warn: #D9B84A; --danger: #FF7F66;
+  --accent: #D9606F; --accent2: #B5424F; --ok: #8FDB97; --warn: #D9B84A; --danger: #FF7F66;
 }
 html[data-tema="crema"] .tabbar { background: rgba(239,227,194,0.95); }
 html[data-tema="negro"] .tabbar { background: rgba(14,11,12,0.95); }
 html[data-tema="crema"] .brand-mark, html[data-tema="negro"] .brand-mark { background: var(--card2); }
 html[data-tema="crema"] .row + .row, html[data-tema="crema"] .alert + .alert, html[data-tema="crema"] .fecha + .fecha, html[data-tema="crema"] .maint + .maint, html[data-tema="crema"] .plan-row + .plan-row { border-top-color: rgba(201,162,39,0.45); }
 html[data-tema="negro"] .row + .row, html[data-tema="negro"] .alert + .alert, html[data-tema="negro"] .fecha + .fecha, html[data-tema="negro"] .maint + .maint, html[data-tema="negro"] .plan-row + .plan-row { border-top-color: rgba(122,31,46,0.5); }
-html[data-tema="crema"] .is-done .label, html[data-tema="crema"] .cal .d.other { color: #9a8a6a; }
+html[data-tema="crema"] .is-done .label, html[data-tema="crema"] .cal .d.other { color: #85754f; }
 html[data-tema="negro"] .is-done .label, html[data-tema="negro"] .cal .d.other { color: #7d6f60; }
 html[data-tema="crema"] .box, html[data-tema="negro"] .box { border-color: var(--muted); }
 html[data-tema="crema"] .bars .fillbar, html[data-tema="negro"] .bars .fillbar { background: var(--card2); }
@@ -726,3 +726,15 @@ html[data-tema="crema"] .pos, html[data-tema="crema"] .neg { filter: none; }
 html[data-tema="crema"] .pos { color: #3E7B3F; } html[data-tema="crema"] .neg, html[data-tema="crema"] .sem-tab b.neg, html[data-tema="crema"] .sem-big.neg { color: #B3321F; }
 html[data-tema="crema"] .modal { background: rgba(58,26,31,0.55); }
 html[data-tema="crema"] .tip { background: #3A1A1F; color: #EFE3C2; }
+html[data-tema="negro"] .btn:not(.ghost):not(.danger), html[data-tema="negro"] .cal .d.sel, html[data-tema="negro"] .seg.on, html[data-tema="negro"] .sem-tab.on, html[data-tema="negro"] .sem-tab.on b, html[data-tema="negro"] .fseg button.on, html[data-tema="negro"] .is-done .box { background: #7A1F2E; color: #EFE3C2; }
+html[data-tema="negro"] .is-done .box { border-color: #7A1F2E; }
+html[data-tema="negro"] .tema-sw i { background: #D9606F; }
+html[data-tema="crema"] .sem-big, html[data-tema="negro"] .sem-big { color: var(--text); }
+html[data-tema="crema"] .t-list { color: #1F7A6C !important; } html[data-tema="crema"] .t-day { color: #A66A00 !important; }
+html[data-tema="crema"] .t-save { color: #6D4A9E !important; } html[data-tema="crema"] .t-pay { color: #B3321F !important; }
+html[data-tema="crema"] .rowcat.falta { border-color: #A66A00; color: #A66A00; }
+html[data-tema="crema"] .tm-chart text[fill="#eef1ff"], html[data-tema="crema"] .trg-chart text { fill: #3A1A1F; }
+html[data-tema="crema"] svg text[fill="#8f9bc4"] { fill: #7a6a5a; }
+html[data-tema="crema"] svg line[stroke="#2a3558"] { stroke: #C9A227; }
+html[data-tema="crema"] .k-list { background: #1F7A6C !important; } html[data-tema="crema"] .k-day { background: #D18A1F !important; }
+html[data-tema="crema"] .k-save { background: #6D4A9E !important; } html[data-tema="crema"] .k-pay { background: #B3321F !important; }
