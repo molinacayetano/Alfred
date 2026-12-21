@@ -236,7 +236,7 @@ function splitCard(key, m) {
   let acc = 0;
   const stops = segs.map(s => { const a = acc; acc += s.p; return s.c + ' ' + a + '% ' + acc + '%'; });
   const doneList = m.alloc.filter(a => a.amount > 0 && !noTransfer(a)), done = doneList.filter(a => a.done);
-  const pending = sum(doneList.filter(a => !a.done), a => a.amount);
+  const pending = sum(doneList.filter(a => !a.done), a => xferAmt(key, a));
   return '<section class="card c-split"><h3>Reparto del sueldo <button class="icon-btn" data-act="finSalary" data-key="' + key + '" title="Cambiar sueldo">✎</button></h3>' +
     '<div class="donut-wrap zoom" data-act="finDonut" data-key="' + key + '" title="Ampliar"><div class="donut" style="background:conic-gradient(' + (stops.join(',') || '#3A3029 0 100%') + ')"><div><b>' + money(m.salary) + '</b><small>sueldo</small></div></div>' +
     '<div class="legend">' + segs.map(s => '<div><i style="background:' + s.c + '"></i><span>' + esc(s.n) + '</span><b>' + Math.round(s.p) + '%</b></div>').join('') + '</div></div>' +
@@ -245,7 +245,7 @@ function splitCard(key, m) {
     '<p class="note">Marque ✓ cuando haya hecho cada transferencia. ' + done.length + ' de ' + doneList.length + ' hechas' + (pending ? ' · faltan ' + money(pending) : ' · todo hecho') + '.</p>' +
     m.alloc.map(a => '<div class="row tx' + (a.done ? ' tx-done' : '') + '">' + (noTransfer(a) ? '<span class="box" style="visibility:hidden"></span>' : '<span class="box" data-act="finTick" data-key="' + key + '" data-id="' + a.id + '">✓</span>') +
       '<span class="label" data-act="finEditAlloc" data-key="' + key + '" data-id="' + a.id + '">' + esc(a.name) +
-      '<small class="sub">' + (a.done ? '<em>Hecho el ' + fmtShort(a.done.date) + (a.done.added ? ' · sumado al ahorro' : '') + '</em> · ' : '') + esc([a.where, a.note, a.formula].filter(Boolean).join(' · ')) + '</small></span><span class="meta">' + money(a.amount) + '</span>' +
+      '<small class="sub">' + (a.done ? '<em>Hecho el ' + fmtShort(a.done.date) + (a.done.added ? ' · sumado al ahorro' : '') + '</em> · ' : '') + esc([a.where, a.note, a.formula, xferAmt(key, a) !== a.amount ? 'A transferir ' + money(xferAmt(key, a)) + ' (' + money(a.amount) + ' menos la mentoría)' : ''].filter(Boolean).join(' · ')) + '</small></span><span class="meta">' + money(xferAmt(key, a)) + '</span>' +
       addBtn('alloc', a.id, key) + '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="alloc" data-id="' + a.id + '">×</button></div>').join('') +
     '<div style="margin-top:10px"><button class="btn small ghost" data-act="finAddAlloc" data-key="' + key + '">+ Apartado</button></div>' +
     '<div class="sum-line"><span>Sobrante del mes</span><b class="' + (t.rest < 0 ? 'neg' : '') + '">' + money(t.rest) + '</b></div>' +
@@ -415,6 +415,11 @@ function mentorFee() {
   }
   return null;
 }
+// Lo que de verdad se transfiere: en los meses de mentoría, el apartado sin la cuota.
+const xferAmt = (key, a) => {
+  const fee = key >= MENTOR_FROM && key <= MENTOR_END ? mentorFee() : null;
+  return fee && a.name === fee.name ? r2(a.amount - Math.min(fee.amount, a.amount)) : a.amount;
+};
 function monthParts(k) {
   const m = fin().months[k], t = totals(m);
   const fee = k >= MENTOR_FROM && k <= MENTOR_END ? mentorFee() : null;
@@ -577,8 +582,8 @@ Object.assign(ACTIONS, {
       delete a.done; save(); render(); toast('Desmarcado'); return;
     }
     const isPot = !NOT_POTS.includes(a.name), counts = isPot && key >= (f.firstMonth || key), p = f.pots[a.name];
-    a.done = { date: today(), added: counts && p ? a.amount : 0, pot: a.name };
-    if (a.done.added) { p.balance = r2(p.balance + a.amount); p.date = today(); delete p.formula; }
+    a.done = { date: today(), added: counts && p ? xferAmt(key, a) : 0, pot: a.name };
+    if (a.done.added) { p.balance = r2(p.balance + a.done.added); p.date = today(); delete p.formula; }
     save(); render();
     toast(a.done.added ? 'Hecho. ' + a.name + ': ' + money(p.balance) : counts && !p ? 'Hecho. Sin saldo en ' + a.name + ': no sumo nada.' : 'Hecho');
   },
