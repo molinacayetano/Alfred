@@ -277,6 +277,27 @@ document.addEventListener('change', e => {
   const box = e.target.parentNode.querySelector('.newcat'), on = e.target.value === '__new';
   box.classList.toggle('hidden', !on); box.required = on; if (on) box.focus();
 });
+// Sumar varias transferencias: se eligen tocando las filas y Alfred suma
+let sumMode = false, sumSel = {};
+const sumAttr = (id, amt) => ' data-sid="' + id + '" data-amt="' + amt + '"' + (sumSel[id] != null ? ' data-sel="1"' : '');
+const sumBtn = () => '<div class="btn-row" style="margin:6px 0"><button type="button" class="btn small ghost" data-act="finSumMode">' + (sumMode ? 'Dejar de sumar' : 'Sumar varias') + '</button></div>';
+function updateSumBar() {
+  let b = document.getElementById('sumbar');
+  if (!sumMode) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'sumbar'; b.className = 'sumbar'; document.body.appendChild(b); }
+  const ids = Object.keys(sumSel), tot = r2(ids.reduce((a, k) => a + sumSel[k], 0));
+  b.innerHTML = '<span>' + (ids.length ? ids.length + (ids.length === 1 ? ' elegida' : ' elegidas') : 'Toque las que quiera sumar') + '</span><b>' + money(tot) + '</b><button type="button" class="btn small" data-act="finSumMode">Listo</button>';
+}
+document.addEventListener('click', e => {
+  if (!sumMode) return;
+  const r = e.target.closest && e.target.closest('.row.tx[data-sid]');
+  if (!r || e.target.closest('[data-act="finSumMode"]')) return;
+  e.stopPropagation(); e.preventDefault();
+  const id = r.dataset.sid;
+  if (sumSel[id] != null) { delete sumSel[id]; delete r.dataset.sel; } else { sumSel[id] = Number(r.dataset.amt) || 0; r.dataset.sel = '1'; }
+  updateSumBar();
+}, true);
+window.addEventListener('hashchange', () => { if (sumMode) { sumMode = false; sumSel = {}; updateSumBar(); } });
 function splitCard(key, m) {
   const t = totals(m), segs = splitSegs(m);
   let acc = 0;
@@ -289,7 +310,7 @@ function splitCard(key, m) {
     '<button class="btn small ghost" data-act="finDonut" data-key="' + key + '">Ampliar la rueda</button>' +
     groupHead('Reparto', money(t.alloc)) +
     '<p class="note">Marque ✓ cuando haya hecho cada transferencia. ' + done.length + ' de ' + doneList.length + ' hechas' + (pending ? ' · faltan ' + money(pending) : ' · todo hecho') + '.</p>' +
-    m.alloc.map(a => '<div class="row tx' + (a.done ? ' tx-done' : '') + '">' + (noTransfer(a) ? '<span class="box" style="visibility:hidden"></span>' : '<span class="box" data-act="finTick" data-key="' + key + '" data-id="' + a.id + '">✓</span>') +
+    sumBtn() + m.alloc.map(a => '<div class="row tx' + (a.done ? ' tx-done' : '') + '"' + sumAttr('a' + a.id, xferAmt(key, a)) + '>' + (noTransfer(a) ? '<span class="box" style="visibility:hidden"></span>' : '<span class="box" data-act="finTick" data-key="' + key + '" data-id="' + a.id + '">✓</span>') +
       '<span class="label" data-act="finEditAlloc" data-key="' + key + '" data-id="' + a.id + '">' + esc(a.name) +
       '<small class="sub">' + (a.done ? '<em>Hecho el ' + fmtShort(a.done.date) + (a.done.added ? ' · sumado al ahorro' : '') + '</em> · ' : '') + esc([a.where, a.note, a.formula, xferAmt(key, a) !== a.amount ? 'A transferir ' + money(xferAmt(key, a)) + ' (' + money(a.amount) + ' menos la mentoría)' : ''].filter(Boolean).join(' · ')) + '</small></span><span class="meta">' + money(xferAmt(key, a)) + '</span>' +
       addBtn('alloc', a.id, key) + '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="alloc" data-id="' + a.id + '">×</button></div>').join('') +
@@ -377,7 +398,7 @@ function extraCard(key, m) {
   const tk = m.extra.items.filter(i => i.amount > 0 && !noExtraTick(i)), pend = sum(tk.filter(i => !i.done), i => i.amount);
   return '<section class="card c-extra"><h3>Paga extra <span class="count">' + money(m.extra.income) + '</span></h3>' +
     (tk.length ? '<p class="note">Marque ✓ cuando haya hecho cada envío. ' + tk.filter(i => i.done).length + ' de ' + tk.length + ' hechos' + (pend ? ' · faltan ' + money(pend) : ' · todo hecho') + '.</p>' : '') +
-    m.extra.items.map(i => '<div class="row tx' + (i.done ? ' tx-done' : '') + '">' + (noExtraTick(i) ? '' : '<span class="box" data-act="finTickX" data-key="' + key + '" data-id="' + i.id + '">✓</span>') + '<span class="label" data-act="finEditExtra" data-key="' + key + '" data-id="' + i.id + '">' + esc(i.name) + sumSub(i) + (i.done ? '<small class="sub"><em>Hecho el ' + fmtShort(i.done.date) + '</em></small>' : '') + '</span><span class="meta">' + money(i.amount) + '</span>' + addBtn('extra', i.id, key) +
+    sumBtn() + m.extra.items.map(i => '<div class="row tx' + (i.done ? ' tx-done' : '') + '"' + sumAttr('x' + i.id, i.amount) + '>' + (noExtraTick(i) ? '' : '<span class="box" data-act="finTickX" data-key="' + key + '" data-id="' + i.id + '">✓</span>') + '<span class="label" data-act="finEditExtra" data-key="' + key + '" data-id="' + i.id + '">' + esc(i.name) + sumSub(i) + (i.done ? '<small class="sub"><em>Hecho el ' + fmtShort(i.done.date) + '</em></small>' : '') + '</span><span class="meta">' + money(i.amount) + '</span>' + addBtn('extra', i.id, key) +
       '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="extra" data-id="' + i.id + '">×</button></div>').join('') +
     '<div style="margin-top:10px"><button class="btn small ghost" data-act="finAddExtra" data-key="' + key + '">+ Destino</button></div>' +
     '<div class="sum-line"><span>Queda</span><b>' + money(m.extra.income - used) + '</b></div></section>';
@@ -616,6 +637,7 @@ Object.assign(ACTIONS, {
   finDonut(el) { openModal('Reparto de ' + monthLabel(el.dataset.key).toLowerCase(), bigDonut(el.dataset.key), () => {}, 'Cerrar'); },
   finSeg(el) { showSeg(el); const b = el.closest('.big-donut'); if (b && b.dataset.key) openPop(el.dataset.n, segDetail(b.dataset.key, el.dataset.n)); },
   closePop() { closePop(); },
+  finSumMode() { sumMode = !sumMode; sumSel = {}; render(); updateSumBar(); },
   finTickX(el) {
     const m = fin().months[el.dataset.key], i = byId(m.extra.items, el.dataset.id);
     if (i.done) { delete i.done; save(); render(); toast('Desmarcado'); return; }

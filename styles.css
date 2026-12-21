@@ -750,3 +750,9 @@ html[data-tema="crema"] .k-save { background: #6D4A9E !important; } html[data-te
 .pop-row.tot { font-weight: 700; border-bottom: 0; padding-top: 12px; }
 .pop-close { width: 100%; margin-top: 12px; }
 .big-donut [data-seg] { cursor: pointer; }
+
+/* ===== Sumar varias transferencias ===== */
+.row.tx[data-sel="1"] { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 10px; }
+.sumbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 78px); z-index: 40; display: flex; align-items: center; gap: 14px; background: var(--card); color: var(--text); border: 1.5px solid var(--accent); border-radius: 999px; padding: 8px 10px 8px 18px; box-shadow: 0 8px 30px rgba(0,0,0,.45); font-size: 14px; }
+.sumbar b { font-family: var(--mono); font-size: 16px; }
+@media (min-width: 861px) { .sumbar { bottom: 24px; } }
