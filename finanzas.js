@@ -122,8 +122,31 @@ const onlyNums = t => /^[\d\s.,+*\/()\-]*$/.test(t || '');
 const isWeekly = a => /^gasto semanal/i.test((a.name || '').trim());
 const noTransfer = a => isWeekly(a) || /^pr[ée]stamo/i.test((a.name || '').trim());
 // A qué ahorro de Trade Republic va un destino de la paga extra (por su nombre).
-const extraPot = i => /amazon/i.test(i.name) ? 'Amazon' : /viaje/i.test(i.name) ? 'Viajes' : /coche|emergencia/i.test(i.name) ? 'Emergencias / coche' : '';
-const noExtraTick = i => /regalo/i.test(i.name || '');
+/* Categorías de la paga extra: cada destino lleva una. Tipo "ahorro" = suma a ese ahorro al marcar ✓;
+   "gasto" = dinero ya gastado (sin ✓); "ninguno" = sigue en el banco. */
+const EXTRA_BASE = [
+  { name: 'Amazon', type: 'ahorro', fixed: true }, { name: 'Viajes', type: 'ahorro', fixed: true },
+  { name: 'Emergencias / coche', type: 'ahorro', fixed: true }, { name: 'Jubilación', type: 'ahorro' },
+  { name: 'Regalos', type: 'gasto' }
+];
+function extraCats() {
+  const f = fin();
+  if (!f.extraCats) { f.extraCats = EXTRA_BASE.map(c => Object.assign({}, c)); save(); }
+  return f.extraCats;
+}
+const extraCatByName = n => extraCats().find(c => c.name === n);
+function destOf(i) {
+  if (i.dest != null) return i.dest;
+  const n = plain(i.name || '');
+  if (/regalo/.test(n)) return 'Regalos';
+  if (/amazon/.test(n)) return 'Amazon';
+  if (/viaje/.test(n)) return 'Viajes';
+  if (/coche|emergencia/.test(n)) return 'Emergencias / coche';
+  const c = extraCats().find(c => plain(c.name) === n);
+  return c ? c.name : '';
+}
+const extraPot = i => { const c = extraCatByName(destOf(i)); return c && c.type === 'ahorro' ? c.name : ''; };
+const noExtraTick = i => { const c = extraCatByName(destOf(i)); return !!c && c.type === 'gasto'; };
 const spendTitle = s => esc(s.cat || s.note || 'Sin tipo') + (s.cat && s.note ? '<small class="sub">' + esc(s.note) + '</small>' : '');
 function spendForm(key, rows, cur) {
   const opts = rows.map(w => '<option value="' + w.i + '"' + (w.i === cur ? ' selected' : '') + '>Semana ' + (w.i + 1) + ' · ' + fmtShort(w.start) + '</option>').join('');
@@ -399,15 +422,46 @@ function loanCard(key) {
     '<button class="btn" data-act="finLab">🧪 Probar un adelanto en Gráficos</button>';
   return h + '<p class="note" style="margin-top:10px">Son cuentas orientativas, no asesoramiento financiero. El banco da la cifra exacta. Al adelantar de verdad, actualice lo pendiente con ✎.</p></section>';
 }
+const TYPE_TXT = { ahorro: 'Suma a su ahorro', gasto: 'Ya gastado', ninguno: 'Sigue en el banco' };
+function destField(cur) {
+  return field('Categoría', '<select class="input" name="dest"><option value="">Sin categoría (sigue en el banco)</option>' +
+    extraCats().map(c => '<option' + (c.name === cur ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select>',
+    'Decide a qué ahorro suma el ✓ y si cuenta como gastado.');
+}
+function catsModal() {
+  const rowH = (c, n) => '<div class="field"><div style="display:flex;gap:6px;align-items:center">' +
+    '<input class="input" name="cn' + n + '" value="' + esc(c.name) + '" placeholder="Nombre nuevo"' + (c.fixed ? ' readonly' : '') + ' style="flex:1">' +
+    (c.fixed ? '<span class="hint">' + TYPE_TXT.ahorro + '</span>' :
+      '<select class="input" name="ct' + n + '" style="flex:1">' + Object.keys(TYPE_TXT).map(t => '<option value="' + t + '"' + (t === c.type ? ' selected' : '') + '>' + TYPE_TXT[t] + '</option>').join('') + '</select>' +
+      '<label class="hint"><input type="checkbox" name="cd' + n + '"> Quitar</label>') + '</div></div>';
+  const cats = extraCats();
+  openModal('Categorías de la paga extra', cats.map(rowH).join('') + rowH({ name: '', type: 'ahorro' }, cats.length) +
+    '<p class="note">Las tres primeras (Amazon, Viajes, Emergencias / coche) no se pueden cambiar. En la última fila vacía añade una nueva.</p>', fd => {
+    const f = fin(), old = extraCats(), out = [];
+    old.forEach((c, n) => {
+      if (c.fixed) { out.push(c); return; }
+      const name = String(fd.get('cn' + n) || '').trim();
+      if (fd.get('cd' + n) || !name) { fin().months && Object.values(f.months).forEach(m => (m.extra ? m.extra.items : []).forEach(i => { if (destOf(i) === c.name) i.dest = ''; })); return; }
+      if (name !== c.name) {
+        Object.values(f.months).forEach(m => (m.extra ? m.extra.items : []).forEach(i => { if (destOf(i) === c.name) { i.dest = name; if (i.done && i.done.pot === c.name) i.done.pot = name; } }));
+        if (f.pots[c.name] && !f.pots[name]) { f.pots[name] = f.pots[c.name]; delete f.pots[c.name]; }
+      }
+      out.push({ name, type: String(fd.get('ct' + n)) });
+    });
+    const nn = String(fd.get('cn' + old.length) || '').trim();
+    if (nn && !out.some(c => c.name === nn)) out.push({ name: nn, type: String(fd.get('ct' + old.length) || 'ahorro') });
+    f.extraCats = out; save(); render();
+  });
+}
 function extraCard(key, m) {
   if (!m.extra) return '';
   const used = sum(m.extra.items, i => i.amount);
   const tk = m.extra.items.filter(i => i.amount > 0 && !noExtraTick(i)), pend = sum(tk.filter(i => !i.done), i => i.amount);
   return '<section class="card c-extra"><h3>Paga extra <span class="count">' + money(m.extra.income) + '</span></h3>' +
     (tk.length ? '<p class="note">Marque ✓ cuando haya hecho cada envío. ' + tk.filter(i => i.done).length + ' de ' + tk.length + ' hechos' + (pend ? ' · faltan ' + money(pend) : ' · todo hecho') + '.</p>' : '') +
-    sumBtn() + m.extra.items.map(i => '<div class="row tx' + (i.done ? ' tx-done' : '') + '"' + sumAttr('x' + i.id, i.amount) + '>' + (noExtraTick(i) ? '' : '<span class="box" data-act="finTickX" data-key="' + key + '" data-id="' + i.id + '">✓</span>') + '<span class="label" data-act="finEditExtra" data-key="' + key + '" data-id="' + i.id + '">' + esc(i.name) + sumSub(i) + (i.done ? '<small class="sub"><em>Hecho el ' + fmtShort(i.done.date) + (i.done.added ? ' · sumado al ahorro' : '') + '</em></small>' : '') + '</span><span class="meta editable" data-act="finEditExtra" data-key="' + key + '" data-id="' + i.id + '" title="Editar importe">' + money(i.amount) + '</span>' + addBtn('extra', i.id, key) +
+    sumBtn() + m.extra.items.map(i => '<div class="row tx' + (i.done ? ' tx-done' : '') + '"' + sumAttr('x' + i.id, i.amount) + '>' + (noExtraTick(i) ? '' : '<span class="box" data-act="finTickX" data-key="' + key + '" data-id="' + i.id + '">✓</span>') + '<span class="label" data-act="finEditExtra" data-key="' + key + '" data-id="' + i.id + '">' + esc(i.name) + sumSub(i) + (destOf(i) ? '<small class="sub">Categoría: ' + esc(destOf(i)) + '</small>' : '<small class="sub">Sin categoría</small>') + (i.done ? '<small class="sub"><em>Hecho el ' + fmtShort(i.done.date) + (i.done.added ? ' · sumado al ahorro' : '') + '</em></small>' : '') + '</span><span class="meta editable" data-act="finEditExtra" data-key="' + key + '" data-id="' + i.id + '" title="Editar importe">' + money(i.amount) + '</span>' + addBtn('extra', i.id, key) +
       '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="extra" data-id="' + i.id + '">×</button></div>').join('') +
-    '<div style="margin-top:10px"><button class="btn small ghost" data-act="finAddExtra" data-key="' + key + '">+ Destino</button></div>' +
+    '<div style="margin-top:10px"><button class="btn small ghost" data-act="finAddExtra" data-key="' + key + '">+ Destino</button> <button class="btn small ghost" data-act="finExtraCats">Categorías</button></div>' +
     '<div class="sum-line"><span>Queda</span><b>' + money(m.extra.income - used) + '</b></div></section>';
 }
 const catColor = c => c === 'Sin tipo' ? '#8C7D6B' : FIN_COLORS[Math.max(0, fin().cats.indexOf(c)) % FIN_COLORS.length];
@@ -651,11 +705,11 @@ function applyPlus(list, key, id, raw) {
   return true;
 }
 const amountField = (value) => field('Importe (€)', moneyInput('amount', value, 'required'), 'Puede escribir una suma: 25+12,50+3');
-function amountModal(title, item, withName, onSave) {
+function amountModal(title, item, withName, onSave, extraHtml) {
   openModal(title, (withName ? field('Nombre', inp('name', item.name, 'required')) : '') +
-    amountField(amtText(item.amount, item.formula)), fd => {
+    amountField(amtText(item.amount, item.formula)) + (extraHtml || ''), fd => {
     const raw = fd.get('amount'), amount = evalAmt(raw); if (isNaN(amount)) { toast('Importe no válido'); return false; }
-    onSave(amount, withName ? String(fd.get('name')).trim() : '', formulaOf(raw)); save(); render();
+    onSave(amount, withName ? String(fd.get('name')).trim() : '', formulaOf(raw), fd); save(); render();
   });
 }
 // Guarda importe y, si lo hay, la suma escrita.
@@ -693,7 +747,9 @@ Object.assign(ACTIONS, {
   finSumMode() { sumMode = !sumMode; sumSel = {}; render(); updateSumBar(); },
   finTickX(el) {
     const m = fin().months[el.dataset.key], i = byId(m.extra.items, el.dataset.id);
-    const f = fin(), pn = extraPot(i), p = pn && f.pots[pn];
+    const f = fin(), pn = extraPot(i);
+    if (pn && !f.pots[pn] && !i.done) f.pots[pn] = { balance: 0, date: today() };
+    const p = pn && f.pots[pn];
     if (i.done) {
       if (i.done.added && p) { p.balance = r2(p.balance - i.done.added); delete p.formula; if (typeof cuQueue === 'function') cuQueue(i.done.pot, -i.done.added); }
       delete i.done; save(); render(); toast('Desmarcado'); return;
@@ -755,8 +811,9 @@ Object.assign(ACTIONS, {
     const m = fin().months[el.dataset.key];
     openModal('Nuevo gasto', expForm({ kind: 'libre' }), fd => { const e = { id: uid() }; if (readExp(fd, e) === false) return false; m.expenses.push(e); save(); render(); });
   },
-  finEditExtra(el) { const m = fin().months[el.dataset.key], i = byId(m.extra.items, el.dataset.id); amountModal('Paga extra', i, true, (v, n, fx) => { put(i, v, fx); i.name = n; }); },
-  finAddExtra(el) { const m = fin().months[el.dataset.key]; amountModal('Paga extra', {}, true, (v, n, fx) => { const i = { id: uid(), name: n }; put(i, v, fx); m.extra.items.push(i); }); },
+  finEditExtra(el) { const m = fin().months[el.dataset.key], i = byId(m.extra.items, el.dataset.id); amountModal('Paga extra', i, true, (v, n, fx, fd) => { put(i, v, fx); i.name = n; i.dest = String(fd.get('dest') || ''); }, destField(destOf(i))); },
+  finAddExtra(el) { const m = fin().months[el.dataset.key]; amountModal('Paga extra', {}, true, (v, n, fx, fd) => { const i = { id: uid(), name: n, dest: String(fd.get('dest') || '') }; if (!i.dest) delete i.dest; put(i, v, fx); m.extra.items.push(i); }, destField('')); },
+  finExtraCats() { catsModal(); },
   finPot(el) {
     const n = el.dataset.name, p = fin().pots[n] || {};
     amountModal('Saldo actual · ' + n, { amount: p.balance, formula: p.formula }, false, (a, x, fx) => { const q = { date: today() }; put(q, a, fx, 'balance'); fin().pots[n] = q; });
