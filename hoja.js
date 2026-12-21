@@ -84,7 +84,7 @@ const spendRow = (m, s) => s.row != null ? s.row : (spendDay(s, m.weeks[s.week])
 const spendTerms = s => (s.formula && hojaTerms(s.formula)) || [s.amount];
 const uniq = a => a.filter((x, i) => x && a.indexOf(x) === i);
 const motive = list => {
-  const label = s => (s.note || '').trim() || s.cat || '';
+  const label = s => { const n = (s.note || '').trim(); return (/^[\d\s.,+*\/()\-]*$/.test(n) ? '' : n) || s.cat || ''; };
   if (list.length < 2) return list.length ? label(list[0]) : '';
   return list.map(s => (label(s) + ' ' + String(r2(s.amount)).replace('.', ',')).trim()).join(', ');
 };

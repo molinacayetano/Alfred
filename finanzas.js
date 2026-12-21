@@ -117,6 +117,9 @@ function readCat(fd, n) {
   if (same) return same;
   fin().cats.push(c); return c;
 }
+const onlyNums = t => /^[\d\s.,+*\/()\-]*$/.test(t || '');
+const noTransfer = a => /^gasto semanal/i.test((a.name || '').trim());
+const noExtraTick = i => /regalo/i.test(i.name || '');
 const spendTitle = s => esc(s.cat || s.note || 'Sin tipo') + (s.cat && s.note ? '<small class="sub">' + esc(s.note) + '</small>' : '');
 function spendForm(key, rows, cur) {
   const opts = rows.map(w => '<option value="' + w.i + '"' + (w.i === cur ? ' selected' : '') + '>Semana ' + (w.i + 1) + ' · ' + fmtShort(w.start) + '</option>').join('');
@@ -138,7 +141,7 @@ const spendRows = (key, list) => {
     const ids = ' data-key="' + key + '" data-id="' + s.id + '"';
     const pick = '<select class="rowcat' + (s.cat ? '' : ' falta') + '"' + ids + ' aria-label="Categoría">' + (s.cat ? '' : '<option value="">¿En qué?</option>') +
       uniqCats(s.cat).map(c => '<option' + (c === s.cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '<option value="__new">Otra…</option></select>';
-    return '<div class="gasto"><i class="dot-c" style="background:' + catColor(s.cat || 'Sin tipo') + '"></i><span class="g-name" data-act="finEditSpend"' + ids + '>' + esc(s.note || s.cat || 'Sin motivo') +
+    return '<div class="gasto"><i class="dot-c" style="background:' + catColor(s.cat || 'Sin tipo') + '"></i><span class="g-name" data-act="finEditSpend"' + ids + '>' + esc((onlyNums(s.note) ? '' : s.note) || s.cat || 'Sin motivo') +
       (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' + pick + '<button class="g-amt" data-act="finEditSpend"' + ids + '>' + money(s.amount) + ' <i>✎</i></button></div>';
   }).join('');
 };
@@ -232,7 +235,7 @@ function splitCard(key, m) {
   const t = totals(m), segs = splitSegs(m);
   let acc = 0;
   const stops = segs.map(s => { const a = acc; acc += s.p; return s.c + ' ' + a + '% ' + acc + '%'; });
-  const doneList = m.alloc.filter(a => a.amount > 0), done = doneList.filter(a => a.done);
+  const doneList = m.alloc.filter(a => a.amount > 0 && !noTransfer(a)), done = doneList.filter(a => a.done);
   const pending = sum(doneList.filter(a => !a.done), a => a.amount);
   return '<section class="card c-split"><h3>Reparto del sueldo <button class="icon-btn" data-act="finSalary" data-key="' + key + '" title="Cambiar sueldo">✎</button></h3>' +
     '<div class="donut-wrap zoom" data-act="finDonut" data-key="' + key + '" title="Ampliar"><div class="donut" style="background:conic-gradient(' + (stops.join(',') || '#3A3029 0 100%') + ')"><div><b>' + money(m.salary) + '</b><small>sueldo</small></div></div>' +
@@ -240,7 +243,7 @@ function splitCard(key, m) {
     '<button class="btn small ghost" data-act="finDonut" data-key="' + key + '">Ampliar la rueda</button>' +
     groupHead('Reparto', money(t.alloc)) +
     '<p class="note">Marque ✓ cuando haya hecho cada transferencia. ' + done.length + ' de ' + doneList.length + ' hechas' + (pending ? ' · faltan ' + money(pending) : ' · todo hecho') + '.</p>' +
-    m.alloc.map(a => '<div class="row tx' + (a.done ? ' tx-done' : '') + '"><span class="box" data-act="finTick" data-key="' + key + '" data-id="' + a.id + '">✓</span>' +
+    m.alloc.map(a => '<div class="row tx' + (a.done ? ' tx-done' : '') + '">' + (noTransfer(a) ? '<span class="box" style="visibility:hidden"></span>' : '<span class="box" data-act="finTick" data-key="' + key + '" data-id="' + a.id + '">✓</span>') +
       '<span class="label" data-act="finEditAlloc" data-key="' + key + '" data-id="' + a.id + '">' + esc(a.name) +
       '<small class="sub">' + (a.done ? '<em>Hecho el ' + fmtShort(a.done.date) + (a.done.added ? ' · sumado al ahorro' : '') + '</em> · ' : '') + esc([a.where, a.note, a.formula].filter(Boolean).join(' · ')) + '</small></span><span class="meta">' + money(a.amount) + '</span>' +
       addBtn('alloc', a.id, key) + '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="alloc" data-id="' + a.id + '">×</button></div>').join('') +
@@ -325,8 +328,10 @@ function loanCard(key) {
 function extraCard(key, m) {
   if (!m.extra) return '';
   const used = sum(m.extra.items, i => i.amount);
+  const tk = m.extra.items.filter(i => i.amount > 0 && !noExtraTick(i)), pend = sum(tk.filter(i => !i.done), i => i.amount);
   return '<section class="card c-extra"><h3>Paga extra <span class="count">' + money(m.extra.income) + '</span></h3>' +
-    m.extra.items.map(i => '<div class="row"><span class="label" data-act="finEditExtra" data-key="' + key + '" data-id="' + i.id + '">' + esc(i.name) + sumSub(i) + '</span><span class="meta">' + money(i.amount) + '</span>' + addBtn('extra', i.id, key) +
+    (tk.length ? '<p class="note">Marque ✓ cuando haya hecho cada envío. ' + tk.filter(i => i.done).length + ' de ' + tk.length + ' hechos' + (pend ? ' · faltan ' + money(pend) : ' · todo hecho') + '.</p>' : '') +
+    m.extra.items.map(i => '<div class="row tx' + (i.done ? ' tx-done' : '') + '">' + (noExtraTick(i) ? '' : '<span class="box" data-act="finTickX" data-key="' + key + '" data-id="' + i.id + '">✓</span>') + '<span class="label" data-act="finEditExtra" data-key="' + key + '" data-id="' + i.id + '">' + esc(i.name) + sumSub(i) + (i.done ? '<small class="sub"><em>Hecho el ' + fmtShort(i.done.date) + '</em></small>' : '') + '</span><span class="meta">' + money(i.amount) + '</span>' + addBtn('extra', i.id, key) +
       '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="extra" data-id="' + i.id + '">×</button></div>').join('') +
     '<div style="margin-top:10px"><button class="btn small ghost" data-act="finAddExtra" data-key="' + key + '">+ Destino</button></div>' +
     '<div class="sum-line"><span>Queda</span><b>' + money(m.extra.income - used) + '</b></div></section>';
@@ -363,7 +368,7 @@ function insights(key) {
   if (cushion && base > 0 && cushion.balance < base * 3) add('🧯', 'Su colchón de coche y emergencias (' + money(cushion.balance) + ') cubre ' + (Math.round(cushion.balance / base * 10) / 10).toString().replace('.', ',') + ' meses de lo básico (' + money(base) + '). La guía general es de 3 a 6 meses, y suele ir antes que adelantar deuda.');
   if (t.rest >= 10) add('💰', 'Quedan ' + money(t.rest) + ' de sobrante. Decida su destino: gastos fijos, colchón o préstamo.');
   if (t.rest < 0) add('⚠️', 'El reparto y la lista superan el sueldo en ' + money(-t.rest) + '. Baje algún apartado o un gasto libre.');
-  const open = m.alloc.filter(a => a.amount > 0 && !a.done);
+  const open = m.alloc.filter(a => a.amount > 0 && !a.done && !noTransfer(a));
   if (key >= (f.firstMonth || key) && open.length) add('⏳', 'Sin marcar: ' + open.map(a => a.name).join(', ') + '.');
   return out;
 }
@@ -559,6 +564,11 @@ Object.assign(ACTIONS, {
   finSummary(el) { if (typeof finTab !== 'undefined') finTab = 'personal'; finSel = el.dataset.key; finWeek = null; if (currentView() !== 'finanzas') location.hash = '#finanzas'; else render(); setTimeout(() => { const r = document.getElementById('resumen'); if (r && r.scrollIntoView) r.scrollIntoView({ behavior: 'smooth' }); }, 80); },
   finDonut(el) { openModal('Reparto de ' + monthLabel(el.dataset.key).toLowerCase(), bigDonut(el.dataset.key), () => {}, 'Cerrar'); },
   finSeg(el) { showSeg(el); },
+  finTickX(el) {
+    const m = fin().months[el.dataset.key], i = byId(m.extra.items, el.dataset.id);
+    if (i.done) { delete i.done; save(); render(); toast('Desmarcado'); return; }
+    i.done = { date: today() }; save(); render(); toast('Hecho');
+  },
   finTick(el) {
     const f = fin(), key = el.dataset.key, a = byId(f.months[key].alloc, el.dataset.id);
     if (a.done) {
