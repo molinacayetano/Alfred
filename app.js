@@ -179,6 +179,14 @@ function carNext(it) {
   return out;
 }
 const everyText = it => [it.everyKm ? num(it.everyKm) + ' km' : '', it.everyMonths ? (it.everyMonths % 12 === 0 ? it.everyMonths / 12 + ' ' + plural(it.everyMonths / 12, 'año', 'años') : it.everyMonths + ' meses') : ''].filter(Boolean).join(' o ');
+function carFondo(delta, raw) {
+  if (typeof fin !== 'function') return 0;
+  const p = fin().pots['Emergencias / coche'];
+  if (!p || !delta) return 0;
+  p.balance = Math.round((p.balance + delta) * 100) / 100; p.date = today(); delete p.formula;
+  if (typeof cuQueue === 'function') cuQueue('Emergencias / coche', delta);
+  return delta;
+}
 function cocheFondoCard() {
   if (typeof fin !== 'function') return '';
   const f = fin(), p = f.pots['Emergencias / coche'];
@@ -188,7 +196,7 @@ function cocheFondoCard() {
   done.sort((a, b) => b.d.localeCompare(a.d));
   const gastado = S.car.expenses.filter(e => e.date.startsWith(String(expYear))).reduce((s, e) => s + Number(e.amount), 0);
   return '<section class="card"><h3>Ahorro del coche</h3><div class="total-big">' + eur(p.balance) + '</div>' +
-    '<p class="note">Se actualiza solo al marcar la transferencia del coche en Finanzas (y en su hoja de Google).</p>' +
+    '<p class="note">Suma al marcar la transferencia del coche y resta con cada gasto nuevo del coche (también en Trade Republic y en su hoja de Google).</p>' +
     (done.length ? '<div class="sub-h">Últimas transferencias</div>' + done.slice(0, 4).map(x => '<div class="row"><span class="label">Transferido</span><span class="meta">' + fmtShort(x.d) + '</span><span class="meta">' + eur(x.v) + '</span></div>').join('') : '') +
     '<p class="note">Gastado en ' + expYear + ': ' + eur(gastado) + '</p></section>';
 }
@@ -847,7 +855,7 @@ const ACTIONS = {
         if (rawCost && !(cost >= 0)) { toast('El coste no se entiende'); return false; }
         it.lastDate = fd.get('date'); it.lastKm = numOrNull(fd.get('km')); delete it.dueDate;
         if (it.lastKm != null && (S.car.km == null || it.lastKm > S.car.km)) { S.car.km = it.lastKm; S.car.kmLog.push({ date: it.lastDate, km: it.lastKm }); }
-        if (cost > 0) S.car.expenses.push({ id: uid(), date: it.lastDate, cat: 'Taller', amount: cost, formula: formulaOf(rawCost) || undefined, note: it.name });
+        if (cost > 0) S.car.expenses.push({ id: uid(), date: it.lastDate, cat: 'Taller', amount: cost, formula: formulaOf(rawCost) || undefined, note: it.name, fondo: carFondo(-cost) });
         save(); render(); toast('Apuntado. El coche se lo agradece.');
       }, 'Apuntar');
   },
@@ -882,11 +890,11 @@ const ACTIONS = {
       field('Nota (opcional)', inp('note', '', 'placeholder="Ej.: gasoil Repsol"')),
       fd => {
         const raw = fd.get('amount'), amount = evalAmt(raw); if (!(amount > 0)) { toast('Importe no válido'); return false; }
-        S.car.expenses.push({ id: uid(), date: fd.get('date'), cat: fd.get('cat'), amount, formula: formulaOf(raw) || undefined, note: String(fd.get('note')).trim() });
+        S.car.expenses.push({ id: uid(), date: fd.get('date'), cat: fd.get('cat'), amount, formula: formulaOf(raw) || undefined, note: String(fd.get('note')).trim(), fondo: carFondo(-amount) });
         expYear = Number(String(fd.get('date')).slice(0, 4)); save(); render(); toast('Gasto apuntado');
       });
   },
-  delExpense(el) { S.car.expenses = S.car.expenses.filter(e => e.id !== el.dataset.id); save(); render(); },
+  delExpense(el) { const e = S.car.expenses.find(x => x.id === el.dataset.id); if (e && e.fondo) carFondo(e.fondo * -1, true); S.car.expenses = S.car.expenses.filter(x => x.id !== el.dataset.id); save(); render(); },
   expYear(el) { expYear += Number(el.dataset.d); render(); },
   exportData() {
     const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
