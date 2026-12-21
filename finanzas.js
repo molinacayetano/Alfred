@@ -118,7 +118,9 @@ function readCat(fd, n) {
   fin().cats.push(c); return c;
 }
 const onlyNums = t => /^[\d\s.,+*\/()\-]*$/.test(t || '');
-const noTransfer = a => /^gasto semanal/i.test((a.name || '').trim());
+// Gasto semanal y préstamo no se transfieren: el dinero ya está en la cuenta o se cobra solo.
+const isWeekly = a => /^gasto semanal/i.test((a.name || '').trim());
+const noTransfer = a => isWeekly(a) || /^pr[ée]stamo/i.test((a.name || '').trim());
 // A qué ahorro de Trade Republic va un destino de la paga extra (por su nombre).
 const extraPot = i => /amazon/i.test(i.name) ? 'Amazon' : /viaje/i.test(i.name) ? 'Viajes' : /coche|emergencia/i.test(i.name) ? 'Emergencias / coche' : '';
 const noExtraTick = i => /regalo/i.test(i.name || '');
@@ -249,7 +251,7 @@ function segDetail(key, name) {
     foot = line('Sobrante', t.rest, 'tot');
   } else {
     const a = m.alloc.find(x => x.name === name);
-    if (a && noTransfer(a)) {
+    if (a && isWeekly(a)) {
       const by = {}; m.spends.forEach(s => { const k = (onlyNums(s.note) ? '' : s.note) || s.cat || 'Sin tipo'; by[s.cat || k] = (by[s.cat || k] || 0) + s.amount; });
       Object.keys(by).sort((x, y) => by[y] - by[x]).forEach(k => rows.push(line(esc(k), by[k])));
       if (!rows.length) rows.push('<p class="note">Aún no hay gastos este mes.</p>');
@@ -260,10 +262,10 @@ function segDetail(key, name) {
       else rows.push(line(esc(name), a.amount));
       const x = xferAmt(key, a);
       if (x !== a.amount) { rows.push(line('− Mentoría (no es ahorro)', a.amount - x)); foot = line('A transferir', x, 'tot'); }
-      else foot = line('A transferir', a.amount, 'tot');
+      else foot = line(noTransfer(a) ? 'Se cobra solo' : 'A transferir', a.amount, 'tot');
       const info = [a.where, a.note].filter(Boolean).join(' · ');
       if (info) foot += '<p class="note">' + esc(info) + '</p>';
-      foot += '<p class="note">' + (a.done ? 'Hecho el ' + fmtShort(a.done.date) + '.' : 'Pendiente de transferir.') + '</p>';
+      foot += (noTransfer(a) ? '' : '<p class="note">' + (a.done ? 'Hecho el ' + fmtShort(a.done.date) + '.' : 'Pendiente de transferir.') + '</p>');
     }
   }
   return '<div class="pop-body">' + rows.join('') + '</div>' + foot;
@@ -312,7 +314,7 @@ function splitCard(key, m) {
     '<button class="btn small ghost" data-act="finDonut" data-key="' + key + '">Ampliar la rueda</button>' +
     groupHead('Reparto', money(t.alloc)) +
     '<p class="note">Marque ✓ cuando haya hecho cada transferencia. ' + done.length + ' de ' + doneList.length + ' hechas' + (pending ? ' · faltan ' + money(pending) : ' · todo hecho') + '.</p>' +
-    sumBtn() + m.alloc.map(a => '<div class="row tx' + (a.done ? ' tx-done' : '') + '"' + sumAttr('a' + a.id, xferAmt(key, a)) + '>' + (noTransfer(a) ? '<span class="box" style="visibility:hidden"></span>' : '<span class="box" data-act="finTick" data-key="' + key + '" data-id="' + a.id + '">✓</span>') +
+    sumBtn() + m.alloc.map(a => '<div class="row tx' + (a.done ? ' tx-done' : '') + '"' + (noTransfer(a) ? '' : sumAttr('a' + a.id, xferAmt(key, a))) + '>' + (noTransfer(a) ? '<span class="box" style="visibility:hidden"></span>' : '<span class="box" data-act="finTick" data-key="' + key + '" data-id="' + a.id + '">✓</span>') +
       '<span class="label" data-act="finEditAlloc" data-key="' + key + '" data-id="' + a.id + '">' + esc(a.name) +
       '<small class="sub">' + (a.done ? '<em>Hecho el ' + fmtShort(a.done.date) + (a.done.added ? ' · sumado al ahorro' : '') + '</em> · ' : '') + esc([a.where, a.note, a.formula, xferAmt(key, a) !== a.amount ? 'A transferir ' + money(xferAmt(key, a)) + ' (' + money(a.amount) + ' menos la mentoría)' : ''].filter(Boolean).join(' · ')) + '</small></span><span class="meta">' + money(xferAmt(key, a)) + '</span>' +
       addBtn('alloc', a.id, key) + '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="alloc" data-id="' + a.id + '">×</button></div>').join('') +
