@@ -496,20 +496,37 @@ const xferAmt = (key, a) => {
 };
 // Lo que DEBERÍA haber hoy en Santander: sueldo, menos lo ya sacado (préstamo, cuota de mentoría,
 // transferencias marcadas como hechas, lista de gastos y gasto semanal anotado).
-function santanderNow(key) {
+function santanderParts(key) {
   const m = fin().months[key];
   if (!m) return null;
   const fee = key >= MENTOR_FROM && key <= MENTOR_END ? mentorFee() : null;
-  let out = 0;
+  let loan = 0, mentor = 0, done = 0, pend = 0;
   m.alloc.forEach(a => {
     if (isWeekly(a)) return;
-    if (/^pr[ée]stamo/i.test((a.name || '').trim())) { out += a.amount; return; }
-    if (fee && a.name === fee.name) out += Math.min(fee.amount, a.amount);
-    if (a.done) out += xferAmt(key, a);
+    if (/^pr[ée]stamo/i.test((a.name || '').trim())) { loan += a.amount; return; }
+    if (fee && a.name === fee.name) mentor += Math.min(fee.amount, a.amount);
+    if (a.done) done += xferAmt(key, a); else pend += xferAmt(key, a);
   });
-  const t = totals(m);
-  const ex = m.extra ? m.extra.income - sum(m.extra.items.filter(i => i.done), i => i.amount) : 0;
-  return r2(m.salary + (m.restAdj || 0) + ex - out - t.list - t.spent);
+  const t = totals(m), ex = m.extra;
+  const exDone = ex ? sum(ex.items.filter(i => i.done), i => i.amount) : 0;
+  const rows = [
+    ['Sueldo', m.salary],
+    ['Ajustes y sobrante de la hoja', m.restAdj || 0],
+    ['Paga extra que no está marcada', ex ? r2(ex.income - exDone) : 0],
+    ['Préstamo (sale a primeros de mes)', -loan],
+    ['Cuota de mentoría', -mentor],
+    ['Transferencias ya marcadas ✓', -done],
+    ['Gastos de la lista', -t.list],
+    ['Gastos del día a día ya apuntados', -t.spent]
+  ];
+  return { rows, total: r2(sum(rows, r => r[1])), pend: r2(pend), weekly: r2(sum(m.alloc.filter(isWeekly), a => a.amount)) };
+}
+function santanderNow(key) { const p = santanderParts(key); return p ? p.total : null; }
+function santanderInfo(key) {
+  const p = santanderParts(key);
+  return p.rows.filter(r => r[1]).map(r => '<div class="row"><span class="label">' + r[0] + '</span><span class="meta ' + (r[1] < 0 ? 'neg' : '') + '">' + money(r[1]) + '</span></div>').join('') +
+    '<div class="row"><span class="label"><b>Debería haber</b></span><span class="meta"><b>' + money(p.total) + '</b></span></div>' +
+    '<p class="note">Dentro de esa cifra: ' + money(p.weekly) + ' de gasto semanal del mes entero (menos lo apuntado) y ' + money(p.pend) + ' de transferencias aún sin marcar.</p>';
 }
 function monthParts(k) {
   const m = fin().months[k], t = totals(m);

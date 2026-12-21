@@ -157,7 +157,7 @@ function finHub(key) {
   let trTotal = null;
   if (typeof TR_POTS !== 'undefined') { const t = trade(); trTotal = r2(sum(Object.keys(TR_POTS), k => (trBal(k) ? trBal(k).balance : 0)) + sum(t.movs.filter(x => x.pot === 'pendiente' && x.apply), x => x.amount) - (typeof cuOutside === 'function' ? cuOutside() : 0)); }
   return '<div class="fin-tiles">' +
-    finTile(FIN_SECS[0], '<div class="ft-big' + (santanderNow(key) < 0 ? ' neg' : '') + '">' + money(santanderNow(key)) + '</div><small>debería haber en Santander · ' + monthLabel(key).toLowerCase() + '</small>' +
+    finTile(FIN_SECS[0], '<div class="ft-big' + (santanderNow(key) < 0 ? ' neg' : '') + '">' + money(santanderNow(key)) + '</div><small>debería haber en Santander · ' + monthLabel(key).toLowerCase() + ' <span class="link" data-act="santInfo" data-key="' + key + '">ver desglose</span></small>' +
       (week ? '<small>Esta semana quedan <b class="' + (week.left < 0 ? 'neg' : 'pos') + '">' + money(week.left) + '</b></small>' : '') + finSpark(monthly, '#4FD1B5', 240, 60) + '<small class="cap">Lo que fue cada mes de ' + year + '</small>') +
     finTile(FIN_SECS[1], '<div class="ft-big">' + (loan.left == null ? '—' : money(loan.left)) + '</div><small>pendiente' + (loan.payment ? ' · cuota ' + money(loan.payment) : '') + '</small>' + (paid != null ? '<div class="progress"><div style="width:' + Math.max(2, paid) + '%"></div></div><small class="cap">Pagado: ' + pct(paid) + '</small>' : '')) +
     finTile(FIN_SECS[2], '<div class="ft-big">' + (amz ? money(amz.balance) : 'Sin saldo') + '</div><small>Amazon' + (amz ? ' · a ' + fmtShortY(amz.date) : ' · falta ponerlo') + '</small>' + (trTotal == null ? '' : '<small class="cap">Total en Trade Republic: ' + money(trTotal) + '</small>')) + '</div>';
@@ -189,6 +189,7 @@ Object.assign(ACTIONS, {
   finSec(el) { const s = el.dataset.s || null; if (s === 'tr') { finTab = 'trade'; } else { finSec = s; finTab = 'personal'; } finMode = 'res'; render(); window.scrollTo(0, 0); },
   finBack() { finTab = 'personal'; finSec = null; render(); window.scrollTo(0, 0); },
   finMode(el) { finMode = el.dataset.m; render(); },
+  santInfo(el) { openModal('Dinero que debería haber en Santander', santanderInfo(el.dataset.key), () => {}, 'Cerrar'); },
   finPie(el) { const d = finParts(el.dataset.kind, el.dataset.key); if (d) openModal(d.title, finBigPie(d, el.dataset.key), () => {}, 'Cerrar'); },
   finMonthOpen(el) { hideTip(); openMonth(el.dataset.key, el.dataset.v); },
   finCmp() { const key = selKey(); openModal('Comparar meses', '<div id="cmpBig">' + cmpModalBody(key) + '</div>', () => {}, 'Cerrar'); },
