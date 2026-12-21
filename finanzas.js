@@ -331,6 +331,7 @@ function expenseCard(key, m) {
         '<span class="meta editable" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '" title="Editar importe">' + money(e.amount) + '</span>' + addBtn('expenses', e.id, key) + '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="expenses" data-id="' + e.id + '">×</button></div>').join('') : '<div class="empty">Nada.</div>');
   };
   return '<section class="card c-exp"><h3>Gastos fijos y libres <span class="count">' + money(totals(m).list) + '</span></h3>' +
+    '<div class="rest-bar ' + (totals(m).rest < 0 ? 'neg' : '') + '"><span>Queda disponible</span><b>' + money(totals(m).rest) + '</b></div>' +
     '<button class="btn small" data-act="finAddExp" data-key="' + key + '">+ Gasto</button>' + block('fijo', 'Fijos') + block('libre', 'Variables y libres') + '</section>';
 }
 const NOT_POTS = ['Gasto semanal', 'Préstamo', 'Ayuda a casa'];
