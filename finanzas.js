@@ -216,9 +216,55 @@ function bigDonut(key) {
       '" stroke-dasharray="' + Math.max(0.5, len - 1.5) + ' ' + C + '" stroke-dashoffset="' + (-acc) + '"/>';
     acc += len; return c;
   }).join('');
-  return '<div class="big-donut"><div class="wheel"><svg viewBox="0 0 220 220"><g transform="rotate(-90 110 110)">' + circles + '</g></svg>' +
+  return '<div class="big-donut" data-key="' + key + '"><div class="wheel"><svg viewBox="0 0 220 220"><g transform="rotate(-90 110 110)">' + circles + '</g></svg>' +
     '<div class="info"><small>Sueldo</small><b>' + money(m.salary) + '</b><small>Pase por una parte</small></div></div>' +
     '<div class="legend">' + segs.map((s, i) => '<div data-seg data-act="finSeg" data-i="' + i + '" data-n="' + esc(s.n) + '" data-v="' + esc(money(s.v)) + '" data-p="' + pct(s.p) + '"><i style="background:' + s.c + '"></i><span>' + esc(s.n) + '</span><b>' + money(s.v) + ' · ' + pct(s.p) + '</b></div>').join('') + '</div></div>';
+}
+// Ventana emergente encima de todo, con su desglose
+function openPop(title, html) {
+  closePop();
+  const d = document.createElement('div');
+  d.id = 'pop'; d.className = 'pop';
+  d.innerHTML = '<div class="pop-box" role="dialog" aria-label="' + esc(title) + '"><div class="pop-head"><h2>' + esc(title) + '</h2><button type="button" class="icon-btn" data-act="closePop" aria-label="Cerrar">✕</button></div>' + html +
+    '<button type="button" class="btn ghost pop-close" data-act="closePop">Cerrar</button></div>';
+  d.addEventListener('click', e => { if (e.target === d) closePop(); });
+  document.body.appendChild(d);
+}
+function closePop() { const d = document.getElementById('pop'); if (d) d.remove(); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
+function segDetail(key, name) {
+  const m = fin().months[key], t = totals(m), rows = [];
+  const line = (n, v, cls) => '<div class="pop-row' + (cls ? ' ' + cls : '') + '"><span>' + n + '</span><b>' + money(v) + '</b></div>';
+  let body = '', foot = '';
+  if (name === 'Lista de gastos') {
+    m.expenses.filter(e => e.amount).forEach(e => rows.push(line(esc(e.name) + (e.formula ? '<small>' + esc(e.formula) + '</small>' : ''), e.amount)));
+    foot = line('Total', t.list, 'tot');
+  } else if (name === 'Sobrante') {
+    rows.push(line('Sueldo', m.salary));
+    m.alloc.filter(a => a.amount > 0).forEach(a => rows.push(line('− ' + esc(a.name), a.amount)));
+    rows.push(line('− Lista de gastos', t.list));
+    if (Math.abs(m.restAdj || 0) >= 0.01) rows.push(line('Arrastres y ajustes de la hoja', m.restAdj));
+    foot = line('Sobrante', t.rest, 'tot');
+  } else {
+    const a = m.alloc.find(x => x.name === name);
+    if (a && noTransfer(a)) {
+      const by = {}; m.spends.forEach(s => { const k = (onlyNums(s.note) ? '' : s.note) || s.cat || 'Sin tipo'; by[s.cat || k] = (by[s.cat || k] || 0) + s.amount; });
+      Object.keys(by).sort((x, y) => by[y] - by[x]).forEach(k => rows.push(line(esc(k), by[k])));
+      if (!rows.length) rows.push('<p class="note">Aún no hay gastos este mes.</p>');
+      foot = line('Gastado en el mes', sum(m.spends, s => s.amount), 'tot') + line('Reparto del mes', a.amount);
+    } else if (a) {
+      const terms = (a.formula && typeof hojaTerms === 'function' && hojaTerms(a.formula)) || [];
+      if (terms.length > 1) terms.forEach((v, i) => rows.push(line('Parte ' + (i + 1), v)));
+      else rows.push(line(esc(name), a.amount));
+      const x = xferAmt(key, a);
+      if (x !== a.amount) { rows.push(line('− Mentoría (no es ahorro)', a.amount - x)); foot = line('A transferir', x, 'tot'); }
+      else foot = line('A transferir', a.amount, 'tot');
+      const info = [a.where, a.note].filter(Boolean).join(' · ');
+      if (info) foot += '<p class="note">' + esc(info) + '</p>';
+      foot += '<p class="note">' + (a.done ? 'Hecho el ' + fmtShort(a.done.date) + '.' : 'Pendiente de transferir.') + '</p>';
+    }
+  }
+  return '<div class="pop-body">' + rows.join('') + '</div>' + foot;
 }
 function showSeg(el) {
   const box = el.closest('.big-donut'); if (!box) return;
@@ -568,7 +614,8 @@ Object.assign(ACTIONS, {
   finWeek(el) { finWeek = Number(el.dataset.i); render(); },
   finSummary(el) { if (typeof finTab !== 'undefined') finTab = 'personal'; finSel = el.dataset.key; finWeek = null; if (currentView() !== 'finanzas') location.hash = '#finanzas'; else render(); setTimeout(() => { const r = document.getElementById('resumen'); if (r && r.scrollIntoView) r.scrollIntoView({ behavior: 'smooth' }); }, 80); },
   finDonut(el) { openModal('Reparto de ' + monthLabel(el.dataset.key).toLowerCase(), bigDonut(el.dataset.key), () => {}, 'Cerrar'); },
-  finSeg(el) { showSeg(el); },
+  finSeg(el) { showSeg(el); const b = el.closest('.big-donut'); if (b && b.dataset.key) openPop(el.dataset.n, segDetail(b.dataset.key, el.dataset.n)); },
+  closePop() { closePop(); },
   finTickX(el) {
     const m = fin().months[el.dataset.key], i = byId(m.extra.items, el.dataset.id);
     if (i.done) { delete i.done; save(); render(); toast('Desmarcado'); return; }
