@@ -38,34 +38,61 @@ async function token(type, body) {
   const j = await res.json();
   syncSet({ access: j.access_token, refresh: j.refresh_token, user: j.user.id, email: j.user.email });
 }
-function pull(row) {
-  localStorage.setItem('alfred_backup', JSON.stringify(S)); // copia por si acaso
-  S = migrate(Object.assign(defaults(), row.data, { seedV: row.data.seedV || 1 }));
+// La "base" es lo último que este equipo y la nube tenían igual. Sirve para juntar cambios.
+const BASE_KEY = 'alfred_base';
+const baseGet = () => { try { return JSON.parse(localStorage.getItem(BASE_KEY)); } catch (e) { return null; } };
+const baseSet = text => { try { localStorage.setItem(BASE_KEY, text); } catch (e) { localStorage.removeItem(BASE_KEY); } };
+function adopt(data) {
+  jAdopt(S, migrate(Object.assign(defaults(), data, { seedV: data.seedV || 1 })));
   localSave();
-  syncSet({ remoteAt: row.updated_at, dirty: false });
   render();
 }
-async function push() {
-  const before = changeCount;
-  const rows = await api('/rest/v1/alfred_state?on_conflict=user_id', {
-    method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
-    body: JSON.stringify({ user_id: syncCfg().user, data: S, updated_at: new Date().toISOString() })
-  });
-  syncSet({ remoteAt: rows[0].updated_at, dirty: changeCount !== before });
+function pull(row) {
+  copiaSave('cambio'); // copia por si acaso
+  adopt(row.data);
+  baseSet(JSON.stringify(row.data));
+  syncSet({ remoteAt: row.updated_at, dirty: false });
 }
-async function doSync() {
+// Sube los datos. Si otro equipo guardó entretanto, no pisa nada y devuelve false.
+async function push(since) {
+  const before = changeCount, sent = JSON.stringify(S), user = syncCfg().user;
+  const body = JSON.stringify({ user_id: user, data: JSON.parse(sent), updated_at: new Date().toISOString() });
+  const rows = await api(since ? '/rest/v1/alfred_state?user_id=eq.' + user + '&updated_at=eq.' + encodeURIComponent(since)
+    : '/rest/v1/alfred_state?on_conflict=user_id',
+    { method: since ? 'PATCH' : 'POST', headers: { Prefer: since ? 'return=representation' : 'resolution=merge-duplicates,return=representation' }, body });
+  if (!rows.length) return false;
+  baseSet(sent);
+  syncSet({ remoteAt: rows[0].updated_at, dirty: changeCount !== before });
+  return true;
+}
+async function doSync(tries) {
   const rows = await api('/rest/v1/alfred_state?select=data,updated_at');
   const row = rows[0], k = syncCfg();
+  let ok = true;
   if (!row) {
     if (!hasData(S)) { syncStatus = 'La nube está vacía. Entre primero desde su PC para subir los datos.'; return; }
     await push();
   } else if (!k.remoteAt) { // primera vez en este equipo
     if (!hasData(S) || confirm('Ya hay datos en la nube.\n\nAceptar: usar los de la nube.\nCancelar: sustituirlos por los de este equipo.')) pull(row);
-    else await push();
+    else { copiaSave('cambio', row.data); ok = await push(row.updated_at); }
   } else if (row.updated_at !== k.remoteAt) { // otro equipo guardó algo
-    if (!k.dirty || confirm('Se cambiaron datos en dos equipos.\n\nAceptar: quedarme con los de la nube.\nCancelar: quedarme con los de este equipo.')) pull(row);
-    else await push();
-  } else if (k.dirty) await push();
+    const base = baseGet();
+    if (!k.dirty) pull(row);
+    else if (base) { // los dos cambiaron: se juntan
+      copiaSave('cambio'); copiaSave('cambio', row.data);
+      adopt(jMerge(base, JSON.parse(JSON.stringify(S)), row.data));
+      baseSet(JSON.stringify(row.data));
+      syncSet({ remoteAt: row.updated_at, dirty: true });
+      ok = await push(row.updated_at);
+      if (ok) toast('He juntado los cambios de sus dos equipos.');
+    } else if (confirm('Se cambiaron datos en dos equipos.\n\nAceptar: quedarme con los de la nube.\nCancelar: quedarme con los de este equipo.')) pull(row);
+    else { copiaSave('cambio', row.data); ok = await push(row.updated_at); }
+  } else if (k.dirty) ok = await push(row.updated_at);
+  else if (!baseGet()) baseSet(JSON.stringify(row.data));
+  if (!ok) {
+    if ((tries || 0) >= 3) throw new Error('otro equipo está guardando');
+    return doSync((tries || 0) + 1);
+  }
   syncStatus = 'Al día · ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 }
 function syncNow() {
@@ -90,7 +117,7 @@ FORMS.cloudIn = fd => {
     .catch(e => toast(e.status === 400 ? 'Correo o contraseña incorrectos' : 'No he podido conectar'));
 };
 ACTIONS.cloudSync = () => { syncNow().then(render); };
-ACTIONS.cloudOut = () => { if (confirm('¿Cerrar la sesión en este equipo?')) { localStorage.removeItem(SYNC_KEY); render(); } };
+ACTIONS.cloudOut = () => { if (confirm('¿Cerrar la sesión en este equipo?')) { localStorage.removeItem(SYNC_KEY); localStorage.removeItem(BASE_KEY); render(); } };
 
 /* ---------- Arranque ---------- */
 render();

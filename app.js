@@ -597,7 +597,7 @@ function renderAjustes() {
     (typeof temaCard === 'function' ? temaCard() : '') +
     '<section class="card"><h3>Cómo le llamo</h3><p class="note">Alfred le saluda así: "Buenos días, ' + esc(S.settings.trato) + '".</p>' +
     '<form class="quick" data-form="trato"><input name="trato" value="' + esc(S.settings.trato) + '" placeholder="señor, tu nombre…"><button class="btn">Guardar</button></form></section>' +
-    '<section class="card"><h3>Copia de seguridad</h3><p class="note">En esta fase sus datos viven solo en este navegador. Descargue una copia de vez en cuando. En la fase 2 pasarán a la nube.</p>' +
+    '<section class="card"><h3>Copia de seguridad</h3><p class="note">Alfred guarda copias solo. También puede descargar una.</p>' + (typeof copiasHtml === 'function' ? copiasHtml() : '') +
     '<div class="btn-row"><button class="btn" data-act="exportData">Descargar copia</button>' +
     '<label class="btn ghost" style="cursor:pointer">Restaurar copia<input type="file" accept=".json,application/json" id="importFile" hidden></label></div></section>' +
     (typeof avisosCard === 'function' ? avisosCard() : '') +
