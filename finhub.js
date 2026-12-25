@@ -52,7 +52,7 @@ function finBigPie(d, key) {
       '" stroke-dasharray="' + Math.max(0.5, len - 1.5) + ' ' + C + '" stroke-dashoffset="' + (-acc) + '"/>';
     acc += len; return c;
   }).join('');
-  return '<div class="big-donut"><div class="wheel"><svg viewBox="0 0 220 220"><g transform="rotate(-90 110 110)">' + circles + '</g></svg>' +
+  return '<div class="big-donut"' + (d.parts.length && d.of === 'del sueldo' ? ' data-key="' + key + '"' : '') + '><div class="wheel"><svg viewBox="0 0 220 220"><g transform="rotate(-90 110 110)">' + circles + '</g></svg>' +
     '<div class="info"><small>' + d.small + '</small><b>' + d.big + '</b><small>Pase por una parte</small></div></div>' +
     '<div class="legend">' + d.parts.map((s, i) => '<div data-seg data-act="finSeg" data-i="' + i + '" data-n="' + esc(s.n) + '" data-v="' + esc(money(s.v)) + '" data-p="' + pct(s.p) + '" data-of="' + d.of + '"><i style="background:' + s.c + '"></i><span>' + esc(s.n) + '</span><b>' + money(s.v) + ' · ' + pct(s.p) + '</b></div>').join('') + '</div></div>' +
     (d.detail ? monthDetail(key, d.detail) : '');
@@ -165,7 +165,7 @@ function finHub(key) {
 function finSecBody(sec, key, m) {
   const cmd = typeof commandCard === 'function' ? commandCard('finanzas') : '';
   if (sec === 'sal') return finMode === 'res'
-    ? '<div class="grid">' + cmd + pendCard(key, m) + weeklyCard(key, m) + splitCard(key, m) + expenseCard(key, m) + extraCard(key, m) + hojaCard() + '</div>'
+    ? '<div class="grid">' + cmd + pendCard(key, m) + weeklyCard(key, m) + moveCard(key) + splitCard(key, m) + expenseCard(key, m) + extraCard(key, m) + histCard() + hojaCard() + '</div>'
     : '<div class="grid">' + finPieCard('Reparto del sueldo', 'alloc', key) + finPieCard('En qué va el día a día', 'cats', key) + finPieCard('Gastos de la lista', 'lista', key) + finCmpCard(key) + yearCard(key) + finMonthBars('Lo que aparto cada mes', 'save', 'k-save', 'ahorro', key) + summaryCard(key) + '</div>';
   return finMode === 'res' ? '<div class="grid">' + loanCard(key) + '</div>' : labView(key);
 }
@@ -173,7 +173,7 @@ function finView2() {
   const key = selKey();
   if (!key) return renderFinanzas();
   const m = fin().months[key], keys = finKeys(), i = keys.indexOf(key);
-  if (!finSec) return '<header class="page-head"><div class="date">Finanzas</div><h1>Sus cuentas</h1></header>' + finHub(key);
+  if (!finSec) return '<header class="page-head"><div class="date">Finanzas</div><h1>Sus cuentas</h1></header>' + finHub(key) + '<div class="grid" style="margin-top:14px">' + histCard() + '</div>';
   const t = finTitle(finSec);
   const nav = finSec === 'sal' ? '<div class="btn-row"><button class="btn ghost" data-act="finGo" data-key="' + (keys[i - 1] || key) + '">‹</button>' +
     (i < keys.length - 1 ? '<button class="btn ghost" data-act="finGo" data-key="' + keys[i + 1] + '">›</button>' : '<button class="btn" data-act="finNewMonth">+ Mes siguiente</button>') + '</div>' : '';

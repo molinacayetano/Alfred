@@ -56,11 +56,30 @@ function findWeek(date) {
   }
   return null;
 }
+/* ---------- Sobrantes: mover dinero y pasar de mes ---------- */
+// Desde este mes manda la norma del 25-12-2026: lo que sobra pasa al mes siguiente, a fijos y variables.
+const CARRY_FROM = '2027-01';
+const BAGS = { fijos: 'Fijos y variables', finde: 'Fin de semana', extra: 'Paga extra' };
+// Dinero que ha entrado (o salido) de una bolsa por los traspasos del mes.
+const netMove = (m, bag, week) => r2((m.moves || []).reduce((a, x) => week != null && x.week !== week ? a : a + (x.to === bag ? x.amount : 0) - (x.from === bag ? x.amount : 0), 0));
+const extraLeft = m => r2((m.extra ? m.extra.income - sum(m.extra.items, i => i.amount) : 0) + netMove(m, 'extra'));
+// Lo que sobró el mes anterior. Si la hoja ya ha sumado algo a este mes (restAdj), manda la hoja.
+function carryInfo(m) {
+  const off = { on: false, total: 0 }, months = (S.finance || {}).months || {};
+  const key = Object.keys(months).find(k => months[k] === m);
+  if (!key || key < CARRY_FROM) return off;
+  const prevKey = addMonths(key + '-01', -1).slice(0, 7), prev = months[prevKey];
+  if (!prev) return off;
+  if (Math.abs(m.restAdj || 0) >= 0.01) return Object.assign({ sheet: true }, off);
+  const rows = weekRows(prev);
+  const parts = { fijos: totals(prev).rest, finde: rows.length ? rows[rows.length - 1].left : 0, extra: extraLeft(prev) };
+  return { on: true, key: prevKey, parts, total: r2(parts.fijos + parts.finde + parts.extra) };
+}
 function weekRows(m) {
   const per = m.weeks.length ? m.weekBudget / m.weeks.length : 0;
-  let left = m.carry || 0;
+  let left = carryInfo(m).on ? 0 : m.carry || 0;
   return m.weeks.map((start, i) => {
-    const available = r2(per + left);
+    const available = r2(per + left + netMove(m, 'finde', i));
     const spent = sum(m.spends.filter(s => s.week === i), s => s.amount);
     left = r2(available - spent);
     return { i, start, available, spent, left };
@@ -69,7 +88,7 @@ function weekRows(m) {
 function totals(m) {
   const alloc = sum(m.alloc, a => a.amount);
   const list = sum(m.expenses, e => e.amount);
-  return { alloc, list, rest: r2(m.salary - alloc - list + (m.restAdj || 0)), spent: sum(m.spends, s => s.amount) };
+  return { alloc, list, rest: r2(m.salary - alloc - list + (m.restAdj || 0) + netMove(m, 'fijos') + carryInfo(m).total), spent: sum(m.spends, s => s.amount) };
 }
 
 let finSel = null, finWeek = null;
@@ -200,9 +219,10 @@ function weekCharts(key, spends) {
   }).join('');
   const info = sel < 0 ? '<small>Gastado</small><b>' + money(spent) + '</b><small>Toque un trozo</small>' :
     '<small>' + esc(cats[sel][0]) + '</small><b>' + money(cats[sel][1]) + '</b><small>' + pct(cats[sel][1] / total * 100) + ' de la semana</small>';
-  const picked = sel < 0 ? [] : spends.filter(s => (s.cat || 'Sin tipo') === cats[sel][0]);
-  return '<div class="big-donut queso"><div class="wheel"><svg viewBox="0 0 220 220"><g transform="rotate(-90 110 110)">' + circles + '</g></svg><div class="info">' + info + '</div></div>' +
-    '<div class="legend">' + cats.map((c, i) => '<div' + data(c, i) + (i === sel ? ' class="on"' : '') + '><i style="background:' + catColor(c[0]) + '"></i><span>' + esc(c[0]) + '</span><b>' + money(c[1]) + ' · ' + pct(c[1] / total * 100) + '</b></div>').join('') + '</div></div>' +
+  const picked = sel < 0 || !finPick.det ? [] : spends.filter(s => (s.cat || 'Sin tipo') === cats[sel][0]);
+  const more = sel < 0 ? '' : '<button type="button" class="btn seg-more" data-act="finPickMore">' + (finPick.det ? 'Ocultar desglose' : 'Ver desglose') + '</button>';
+  return '<div class="big-donut queso' + (sel < 0 ? '' : ' picked') + '"><div class="wheel"><svg viewBox="0 0 220 220"><g transform="rotate(-90 110 110)">' + circles + '</g></svg><div class="info">' + info + '</div></div>' +
+    '<div class="legend">' + cats.map((c, i) => '<div' + data(c, i) + (i === sel ? ' class="on"' : '') + '><i style="background:' + catColor(c[0]) + '"></i><span>' + esc(c[0]) + '</span><b>' + money(c[1]) + ' · ' + pct(c[1] / total * 100) + '</b></div>').join('') + '</div>' + more + '</div>' +
     (picked.length ? groupHead(esc(cats[sel][0]), money(cats[sel][1])) + spendRows(key, picked) : '');
 }
 function weeklyCard(key, m) {
@@ -271,6 +291,8 @@ function segDetail(key, name) {
     m.alloc.filter(a => a.amount > 0).forEach(a => rows.push(line('− ' + esc(a.name), a.amount)));
     rows.push(line('− Lista de gastos', t.list));
     if (Math.abs(m.restAdj || 0) >= 0.01) rows.push(line('Arrastres y ajustes de la hoja', m.restAdj));
+    if (carryInfo(m).total) rows.push(line('Sobrante del mes anterior', carryInfo(m).total));
+    if (netMove(m, 'fijos')) rows.push(line('Traspasos', netMove(m, 'fijos')));
     foot = line('Sobrante', t.rest, 'tot');
   } else {
     const a = m.alloc.find(x => x.name === name);
@@ -297,6 +319,7 @@ function showSeg(el) {
   const box = el.closest('.big-donut'); if (!box) return;
   box.querySelector('.info').innerHTML = '<small>' + esc(el.dataset.n) + '</small><b>' + esc(el.dataset.m || el.dataset.v) + '</b><small>' + esc(el.dataset.p) + ' ' + esc(el.dataset.of || 'del sueldo') + '</small>';
   box.querySelectorAll('[data-seg]').forEach(x => x.classList.toggle('on', x.dataset.i === el.dataset.i));
+  box.classList.add('picked');
 }
 document.addEventListener('mouseover', e => { const el = e.target.closest && e.target.closest('[data-seg]'); if (el) showSeg(el); });
 document.addEventListener('change', e => {
@@ -462,7 +485,8 @@ function extraCard(key, m) {
     sumBtn() + m.extra.items.map(i => '<div class="row tx' + (i.done ? ' tx-done' : '') + '"' + sumAttr('x' + i.id, i.amount) + '>' + (noExtraTick(i) ? '' : '<span class="box" data-act="finTickX" data-key="' + key + '" data-id="' + i.id + '">✓</span>') + '<span class="label" data-act="finEditExtra" data-key="' + key + '" data-id="' + i.id + '">' + esc(i.name) + sumSub(i) + (destOf(i) ? '<small class="sub">Categoría: ' + esc(destOf(i)) + '</small>' : '<small class="sub">Sin categoría</small>') + (i.done ? '<small class="sub"><em>Hecho el ' + fmtShort(i.done.date) + (i.done.added ? ' · sumado al ahorro' : '') + '</em></small>' : '') + '</span><span class="meta editable" data-act="finEditExtra" data-key="' + key + '" data-id="' + i.id + '" title="Editar importe">' + money(i.amount) + '</span>' + addBtn('extra', i.id, key) +
       '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="extra" data-id="' + i.id + '">×</button></div>').join('') +
     '<div style="margin-top:10px"><button class="btn small ghost" data-act="finAddExtra" data-key="' + key + '">+ Destino</button> <button class="btn small ghost" data-act="finExtraCats">Categorías</button></div>' +
-    '<div class="sum-line"><span>Queda</span><b>' + money(m.extra.income - used) + '</b></div></section>';
+    (netMove(m, 'extra') ? '<p class="note">Traspasos: ' + money(netMove(m, 'extra')) + '</p>' : '') +
+    '<div class="sum-line"><span>Queda</span><b>' + money(extraLeft(m)) + '</b></div></section>';
 }
 const catColor = c => c === 'Sin tipo' ? '#8C7D6B' : FIN_COLORS[Math.max(0, fin().cats.indexOf(c)) % FIN_COLORS.length];
 function byCat(spends) {
@@ -567,7 +591,7 @@ function santanderParts(key) {
   const rows = [
     ['Sueldo', m.salary],
     ['Ajustes y sobrante de la hoja', m.restAdj || 0],
-    ['Sobrante del gasto semanal del mes anterior', m.carry || 0],
+    carryInfo(m).on ? ['Sobrante del mes anterior', carryInfo(m).total] : ['Sobrante del gasto semanal del mes anterior', m.carry || 0],
     ['Paga extra: lo que sigue en el banco', ex ? r2(ex.income - exDone - gifts) : 0],
     ['Préstamo (sale a primeros de mes)', -loan],
     ['Cuota de mentoría', -mentor],
@@ -732,7 +756,14 @@ Object.assign(ACTIONS, {
   finWeek(el) { finWeek = Number(el.dataset.i); render(); },
   finSummary(el) { if (typeof finTab !== 'undefined') finTab = 'personal'; finSel = el.dataset.key; finWeek = null; if (currentView() !== 'finanzas') location.hash = '#finanzas'; else render(); setTimeout(() => { const r = document.getElementById('resumen'); if (r && r.scrollIntoView) r.scrollIntoView({ behavior: 'smooth' }); }, 80); },
   finDonut(el) { openModal('Reparto de ' + monthLabel(el.dataset.key).toLowerCase(), bigDonut(el.dataset.key), () => {}, 'Cerrar'); },
-  finSeg(el) { showSeg(el); const b = el.closest('.big-donut'); if (b && b.dataset.key) openPop(el.dataset.n, segDetail(b.dataset.key, el.dataset.n)); },
+  finSeg(el) {
+    showSeg(el);
+    const b = el.closest('.big-donut'); if (!b || !b.dataset.key) return;
+    let more = b.querySelector('.seg-more');
+    if (!more) { more = document.createElement('button'); more.type = 'button'; more.className = 'btn seg-more'; more.dataset.act = 'finSegMore'; b.appendChild(more); }
+    more.dataset.n = el.dataset.n; more.textContent = 'Ver desglose de ' + el.dataset.n;
+  },
+  finSegMore(el) { openPop(el.dataset.n, segDetail(el.closest('.big-donut').dataset.key, el.dataset.n)); },
   closePop() { closePop(); },
   finSumClear() { const had = Object.keys(sumSel).length; if (!had) sumMode = false; sumSel = {}; render(); updateSumBar(); },
   finSumDone() {
@@ -787,6 +818,7 @@ Object.assign(ACTIONS, {
   finPart(el) { document.getElementById('mesBig').innerHTML = monthBig(el.dataset.key, el.dataset.v); },
   finView(el) { finView = el.dataset.v; finPick = null; render(); },
   finPick(el) { finPick = { v: el.dataset.v }; render(); },
+  finPickMore() { finPick.det = !finPick.det; render(); },
   finDelSpend(el) {
     const m = fin().months[el.dataset.key], s = byId(m.spends, el.dataset.id);
     if (!confirm('¿Quitar este gasto de ' + money(s.amount) + '?')) return;
@@ -840,9 +872,9 @@ Object.assign(ACTIONS, {
   finNewMonth() {
     const keys = finKeys(), last = keys[keys.length - 1], prev = fin().months[last];
     const next = addMonths(last + '-01', 1).slice(0, 7);
-    const rows = weekRows(prev), leftover = rows.length ? rows[rows.length - 1].left : 0;
+    const rows = weekRows(prev), leftover = next >= CARRY_FROM ? 0 : rows.length ? rows[rows.length - 1].left : 0;
     openModal('Crear ' + monthLabel(next), '<p class="note">Copio el sueldo, el reparto y los gastos fijos. Podrá cambiar todo después.</p>' +
-      '<label class="note" style="display:flex;gap:8px"><input type="checkbox" name="carry" checked> Arrastrar el saldo semanal: ' + money(leftover) + '</label>', fd => {
+      (next >= CARRY_FROM ? '<p class="note">Lo que sobre de este mes pasa solo a fijos y variables del siguiente.</p>' : '<label class="note" style="display:flex;gap:8px"><input type="checkbox" name="carry" checked> Arrastrar el saldo semanal: ' + money(leftover) + '</label>'), fd => {
       // Semanas: lunes siguientes cuyo jueves cae en este mes o antes.
       const weeks = [];
       let d = addDays(prev.weeks[prev.weeks.length - 1], 7);
@@ -906,4 +938,3 @@ FORMS.loanSim = fd => {
 };
 VIEWS.finanzas = renderFinanzas;
 fin();
-render();

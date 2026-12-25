@@ -88,9 +88,11 @@ async function cuSyncOnce() {
     else if (b && !r.formula && (nm !== b.name || e.amount !== b.amount)) ch.poner.push({ fila: r.fila, antesN: r.nombre, antesC: cuLeft(r.cantidad), nombre: nm, cantidad: e.amount });
   });
   Object.keys(cb).forEach(id => { if (!S.car.expenses.some(e => e.id === id)) { const b = cb[id]; ch.borrar.push({ fila: b.fila, nombre: b.name, cantidad: b.amount, id }); } });
+  const primera = !('viajes' in base); // al conectar por primera vez, lo que ya había no se pregunta
   rows.forEach(r => {
     if (S.car.expenses.some(e => e.sh === r.fila) || ch.borrar.some(x => x.fila === r.fila) || cuLeft(r.cantidad) == null) return;
-    S.car.expenses.push({ id: uid(), date: today(), cat: 'Taller', amount: cuLeft(r.cantidad), note: r.nombre, sh: r.fila });
+    // Escrito en la hoja: queda «por decidir» (fijos y variables, o Trade Republic).
+    S.car.expenses.push({ id: uid(), date: today(), cat: 'Taller', amount: cuLeft(r.cantidad), note: r.nombre, sh: r.fila, pend: primera ? undefined : true });
   });
   S.car.expenses.filter(e => !e.sh && e.amount > 0).forEach(e => ch.nuevas.push({ id: e.id, nombre: e.note || e.cat || 'Gasto', cantidad: e.amount }));
 
@@ -116,6 +118,7 @@ async function cuSyncOnce() {
   base.viajes = f.pots.Viajes ? f.pots.Viajes.balance : null;
   S.car.expenses.filter(e => e.sh).forEach(e => { cb[e.id] = { fila: e.sh, name: e.note || e.cat || 'Gasto', amount: e.amount }; });
   cuApplyPot();
+  if (typeof carLinkSync === 'function') carLinkSync();
 }
 function cuSync() {
   if (!cuC().url) return Promise.resolve();

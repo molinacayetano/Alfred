@@ -69,17 +69,55 @@ function trgLine(w, h, only) {
 function trgChips(act, cur, extra) {
   return '<div class="lab-chips" style="margin:0 0 10px">' + [['todo', 'Todo']].concat(Object.keys(TR_POTS).map(k => [k, TR_POTS[k].label])).map(([k, l]) => '<button class="chip-pick' + (cur === k ? ' on' : '') + '" data-act="' + act + '" data-k="' + k + '">' + l + '</button>').join('') + '</div>';
 }
-let trgEvo = 'todo';
+/* Evolución: con ejes y cifras, varios ahorros a la vez y el desglose de cada fecha. */
+let trgEvo = Object.keys(TR_POTS), trgSel = null;
+const trgChipsEvo = () => '<div class="lab-chips" style="margin:0 0 10px">' + Object.keys(TR_POTS).map(k => '<button type="button" class="chip-pick evo' + (trgEvo.includes(k) ? ' on' : '') + '" style="--c:' + TRG_COL[k] + '" data-act="trgEvo" data-k="' + k + '"><i></i>' + TR_POTS[k].label + '</button>').join('') + '</div>';
+function trgChart() {
+  const all = trSeries(); if (all.length < 2) return '';
+  const s = all.slice(-8), W = 360, H = 260, L = 50, R = 16, T = 20, B = 26;
+  const vals = s.flatMap(p => trgEvo.map(k => p.v[k]));
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const raw = Math.max(1, (hi - lo) / 4), mag = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 2.5, 5, 10].map(x => x * mag).find(x => x >= raw);
+  lo = Math.floor(lo / step) * step; hi = Math.ceil((hi + step * 0.3) / step) * step;
+  const x = i => L + 14 + i * (W - L - R - 28) / (s.length - 1), y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const sel = s.findIndex(p => p.d === trgSel), at = sel < 0 ? s.length - 1 : sel;
+  let g = '';
+  for (let v = lo; v <= hi + 0.001; v += step) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--line)" stroke-opacity=".55"/><text x="' + (L - 5) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + num(Math.round(v)) + ' €</text>';
+  const every = Math.ceil(s.length / 5);
+  s.forEach((p, i) => { if ((s.length - 1 - i) % every === 0) g += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + fmtShort(p.d) + '</text>'; });
+  g += '<line x1="' + x(at) + '" x2="' + x(at) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--text)" stroke-opacity=".35" stroke-dasharray="3 3"/>';
+  trgEvo.forEach(k => {
+    g += '<polyline fill="none" stroke="' + TRG_COL[k] + '" stroke-width="2.5" points="' + s.map((p, i) => x(i) + ',' + y(p.v[k])).join(' ') + '"/>' +
+      s.map((p, i) => '<circle cx="' + x(i) + '" cy="' + y(p.v[k]) + '" r="' + (i === at ? 6 : 4) + '" fill="' + TRG_COL[k] + '"/>').join('');
+  });
+  // Cifras: en el punto elegido siempre; en los demás, si no se amontonan.
+  s.forEach((p, i) => {
+    if (i !== at && (trgEvo.length > 2 || s.length > 6)) return;
+    const l = trgEvo.map(k => ({ k, v: p.v[k], y: y(p.v[k]) - 9 })).sort((a, b) => a.y - b.y);
+    for (let n = l.length - 2; n >= 0; n--) if (l[n + 1].y - l[n].y < 14) l[n].y = l[n + 1].y - 14;
+    l.forEach(o => { g += '<text class="val" x="' + Math.min(W - 22, x(i)) + '" y="' + o.y + '" text-anchor="middle" style="fill:' + TRG_COL[o.k] + '">' + num(Math.round(o.v)) + '</text>'; });
+  });
+  const wdt = (W - L - R - 28) / (s.length - 1);
+  s.forEach((p, i) => { g += '<rect x="' + (x(i) - wdt / 2) + '" y="0" width="' + wdt + '" height="' + H + '" fill="transparent" data-act="trgPt" data-d="' + p.d + '" role="button" aria-label="' + fmtShort(p.d) + '"/>'; });
+  const prev = at ? s[at - 1] : null, cur = s[at];
+  const movs = k => trade().movs.filter(m => m.pot === k && m.apply && m.date && m.date <= cur.d && (prev ? m.date > prev.d : m.date === cur.d));
+  return '<svg class="linechart evo" viewBox="0 0 ' + W + ' ' + H + '">' + g + '</svg>' +
+    '<div class="evo-det"><div class="sub-h">' + fmtShortY(cur.d) + '</div>' + trgEvo.map(k => {
+      const d = prev ? r2(cur.v[k] - prev.v[k]) : 0, list = movs(k);
+      return '<div class="row"><span class="label"><b style="color:' + TRG_COL[k] + '">' + TR_POTS[k].label + '</b></span><span class="meta">' + (d ? (d > 0 ? '+' : '') + money(d) + ' · ' : '') + money(cur.v[k]) + '</span></div>' +
+        list.map(m => '<div class="row evo-mov"><span class="label">' + esc(m.note || m.cat || (m.amount > 0 ? 'Ingreso' : 'Gasto')) + '</span><span class="meta">' + (m.amount > 0 ? '+' : '') + money(m.amount) + '</span></div>').join('');
+    }).join('') + '</div>';
+}
 
 function trgView() {
   const key = selKey(), s = trSeries();
-  const evo = trgLine(640, 220, trgEvo);
+  const evo = trgChart();
   return '<div class="grid">' + finPieCard('Cómo se reparte el dinero', 'trpots', key) +
     ((cuC().amazon || []).length ? finPieCard('Dónde está el dinero de Amazon', 'tramz', key) : '') +
     '<section class="card wide"><h3>En qué se fue el gasto</h3>' + trgChips('trgPot', trgPot) + (finParts('trspent', key).parts.length ? '<div id="trgSpent">' + trgSpentPie(key) + '</div>' :
       '<div class="empty">Aún no hay gastos apuntados. Cuando anote o suba movimientos, saldrá aquí el quesito.</div>') + '</section>' +
-    '<section class="card wide"><h3>Evolución del dinero' + (evo ? ' <button class="link" data-act="trgBig">Ampliar ›</button>' : '') + '</h3>' + trgChips('trgEvo', trgEvo) +
-    (evo ? evo + '<p class="note">Cada punto es un día con saldo. Toque uno para verlo. Desde ' + fmtShortY(s[0].d) + '.</p>' :
+    '<section class="card wide"><h3>Evolución del dinero' + (evo ? ' <button class="link" data-act="trgBig">Ampliar ›</button>' : '') + '</h3>' + trgChipsEvo() +
+    (evo ? evo + '<p class="note">Toque una fecha para ver sus cifras. Desde ' + fmtShortY(s[0].d) + '.</p>' :
       '<div class="empty">La gráfica empieza hoy: Alfred guarda el saldo cada día que abre esta pantalla. Mañana tendrá el segundo punto.</div>') + '</section></div>';
 }
 function trgSpentPie(key) { const d = finParts('trspent', key); return finBigPie(d, key); }
@@ -94,8 +132,10 @@ renderTrade = function () {
   const html = trgRender(), i = html.indexOf('</header>') + 9;
   return html.slice(0, i) + seg + html.slice(i);
 };
+const trgRefresh = () => { const b = document.getElementById('trgBigBox'); if (b) b.innerHTML = trgChipsEvo() + trgChart(); render(); };
 Object.assign(ACTIONS, {
   trgPot(el) { trgPot = el.dataset.k; render(); },
-  trgEvo(el) { trgEvo = el.dataset.k; const b = document.getElementById('trgBigBox'); if (b) b.innerHTML = trgLine(760, 300, trgEvo); render(); },
-  trgBig() { openModal('Evolución del dinero', trgChips('trgEvo', trgEvo) + '<div id="trgBigBox">' + trgLine(760, 300, trgEvo) + '</div>', () => {}, 'Cerrar'); }
+  trgEvo(el) { const k = el.dataset.k; if (!trgEvo.includes(k)) trgEvo = Object.keys(TR_POTS).filter(x => x === k || trgEvo.includes(x)); else if (trgEvo.length > 1) trgEvo = trgEvo.filter(x => x !== k); trgRefresh(); },
+  trgPt(el) { trgSel = el.dataset.d; trgRefresh(); },
+  trgBig() { openModal('Evolución del dinero', '<div id="trgBigBox">' + trgChipsEvo() + trgChart() + '</div>', () => {}, 'Cerrar'); }
 });

@@ -572,7 +572,12 @@ function renderCoche() {
     '</section>' +
     cocheFondoCard() +
     planCard() +
-    '<section class="card wide"><h3>Mantenimiento <button class="btn small ghost" data-act="newItem">+ Añadir</button></h3>' +
+    maintCard(items, pillTxt) + '</div>';
+}
+function maintCard(items, pillTxt) {
+  if (!items) { const o = { over: 0, soon: 1, ok: 2, unknown: 3 }; items = S.car.items.map(it => ({ it, st: carStatus(it) })).sort((a, b) => o[a.st.state] - o[b.st.state]); }
+  pillTxt = pillTxt || { over: 'Vencido', soon: 'Pronto', ok: 'Bien', unknown: 'Sin datos' };
+  return '<section class="card wide"><h3>Mantenimiento <button class="btn small ghost" data-act="newItem">+ Añadir</button></h3>' +
     '<p class="note">Los plazos salen de su manual, de usted o de la ley. Los marcados «orientativo» salen de internet. Lo que llegue antes, km o tiempo, manda. Pulse ✎ para apuntar cada cuánto toca y cuándo se hizo por última vez.</p>' +
     items.map(({ it, st }) => {
       const every = [it.everyKm ? 'cada ' + num(it.everyKm) + ' km' : '', it.everyMonths ? (it.everyKm ? 'o ' : 'cada ') + (it.everyMonths % 12 === 0 ? it.everyMonths / 12 + ' ' + plural(it.everyMonths / 12, 'año', 'años') : it.everyMonths + ' meses') : ''].filter(Boolean).join(' ');
@@ -586,7 +591,7 @@ function renderCoche() {
         '<button class="icon-btn del" data-act="carDel" data-id="' + it.id + '" title="Borrar">×</button></div>' +
         (st.state !== 'unknown' ? '<div class="progress ' + st.state + '"><div style="width:' + Math.max(3, st.p * 100) + '%"></div></div><div class="left">' + carLeftText(st) + '</div>' : '') +
         '</div>';
-    }).join('') + '</section></div>';
+    }).join('') + '</section>';
 }
 
 function renderAjustes() {
@@ -849,13 +854,14 @@ const ACTIONS = {
     const it = S.car.items.find(x => x.id === el.dataset.id);
     openModal(it.name + ' — hecho',
       '<div class="field-row">' + field('Fecha', inp('date', today(), 'type="date" required')) + field('Km', inp('km', '', 'type="number" min="0" placeholder="≈ ' + (estKm() == null ? '' : estKm()) + '"'), 'Mírelos en el cuentakilómetros.') + '</div>' +
-      field('Coste (opcional)', moneyInput('cost', '', 'placeholder="€ o una suma: 40+25"'), 'Si lo pone, se apunta en Gastos como "Taller".'),
+      field('Coste (opcional)', moneyInput('cost', '', 'placeholder="€ o una suma: 40+25"'), 'Si lo pone, se apunta en Gastos como "Taller".') + carSourceField(),
       fd => {
         const rawCost = String(fd.get('cost')).trim(), cost = evalAmt(rawCost);
         if (rawCost && !(cost >= 0)) { toast('El coste no se entiende'); return false; }
+        if (cost > 0 && !carSourceOk(fd.get('source'), fd.get('date'))) return false;
         it.lastDate = fd.get('date'); it.lastKm = numOrNull(fd.get('km')); delete it.dueDate;
         if (it.lastKm != null && (S.car.km == null || it.lastKm > S.car.km)) { S.car.km = it.lastKm; S.car.kmLog.push({ date: it.lastDate, km: it.lastKm }); }
-        if (cost > 0) S.car.expenses.push({ id: uid(), date: it.lastDate, cat: 'Taller', amount: cost, formula: formulaOf(rawCost) || undefined, note: it.name, fondo: carFondo(-cost) });
+        if (cost > 0) addCarCost(fd.get('source'), { date: it.lastDate, cat: 'Taller', amount: cost, formula: formulaOf(rawCost) || undefined, note: it.name });
         save(); render(); toast('Apuntado. El coche se lo agradece.');
       }, 'Apuntar');
   },
@@ -887,10 +893,11 @@ const ACTIONS = {
     openModal('Nuevo gasto del coche',
       '<div class="field-row">' + field('Fecha', inp('date', today(), 'type="date" required')) + field('Importe (€)', moneyInput('amount', '', 'required')) + '</div>' +
       field('Categoría', '<select class="input" name="cat">' + EXP_CATS.map(c => '<option>' + c + '</option>').join('') + '</select>') +
-      field('Nota (opcional)', inp('note', '', 'placeholder="Ej.: gasoil Repsol"')),
+      field('Nota (opcional)', inp('note', '', 'placeholder="Ej.: gasoil Repsol"')) + carSourceField(),
       fd => {
         const raw = fd.get('amount'), amount = evalAmt(raw); if (!(amount > 0)) { toast('Importe no válido'); return false; }
-        S.car.expenses.push({ id: uid(), date: fd.get('date'), cat: fd.get('cat'), amount, formula: formulaOf(raw) || undefined, note: String(fd.get('note')).trim(), fondo: carFondo(-amount) });
+        if (!carSourceOk(fd.get('source'), fd.get('date'))) return false;
+        addCarCost(fd.get('source'), { date: fd.get('date'), cat: fd.get('cat'), amount, formula: formulaOf(raw) || undefined, note: String(fd.get('note')).trim() });
         expYear = Number(String(fd.get('date')).slice(0, 4)); save(); render(); toast('Gasto apuntado');
       });
   },
