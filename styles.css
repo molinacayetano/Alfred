@@ -858,3 +858,14 @@ html[data-tema="negro"] .chip.on, html[data-tema="negro"] .week button.on, html[
   .tabbar a { font-size: 10px; white-space: nowrap; }
   .tab-plus { display: block; flex: none; width: 48px; height: 48px; margin: 0 6px; border: 0; border-radius: 16px; background: var(--accent); color: var(--bg); font-size: 30px; line-height: 1; cursor: pointer; }
 }
+
+/* Grupos desplegables y Bizums */
+.grupo .gasto { padding-left: 14px; }
+.pop-box .grupo .pop-row { padding-left: 14px; }
+.row.bz .input { width: 86px; flex: none; text-align: right; }
+.row.bz .label { cursor: pointer; }
+.bz-left { font-weight: 600; margin: 6px 0; }
+.bz-btns { flex-wrap: wrap; margin-bottom: 10px; }
+.plus-sheet .plus-amt .input { margin-bottom: 0; }
+.plus-amt { margin-bottom: 12px; }
+.field .cat-pick { flex: none; }

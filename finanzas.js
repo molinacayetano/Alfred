@@ -181,15 +181,16 @@ const DAY_N = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 
 const spendDay = (s, start) => { if (!s.date) return null; const d = diffDays(start, s.date); return d >= 0 && d <= 6 ? d : null; };
 const spendRows = (key, list) => {
   const m = fin().months[key];
-  return list.map(s => {
+  const one = s => {
     const d = spendDay(s, m.weeks[s.week]);
-    const sub = [d == null ? '' : DAY_N[(parseYmd(s.date).getDay() + 6) % 7], s.formula].filter(Boolean).join(' · ');
+    const sub = [d == null ? '' : DAY_N[(parseYmd(s.date).getDay() + 6) % 7], s.formula, backText(s)].filter(Boolean).join(' · ');
     const ids = ' data-key="' + key + '" data-id="' + s.id + '"';
     const pick = '<select class="rowcat' + (s.cat ? '' : ' falta') + '"' + ids + ' aria-label="Categoría">' + (s.cat ? '' : '<option value="">¿En qué?</option>') +
       uniqCats(s.cat).map(c => '<option' + (c === s.cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '<option value="__new">Otra…</option></select>';
     return '<div class="gasto"><i class="dot-c" style="background:' + catColor(s.cat || 'Sin tipo') + '"></i><span class="g-name" data-act="finEditSpend"' + ids + '>' + esc((onlyNums(s.note) ? '' : s.note) || s.cat || 'Sin motivo') +
       (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' + pick + '<button class="g-amt" data-act="finEditSpend"' + ids + '>' + money(s.amount) + ' <i>✎</i></button></div>';
-  }).join('');
+  };
+  return groupRows('sem' + key, list, s => s.cat || 'Sin categoría', s => s.amount, one);
 };
 const uniqCats = extra => { const c = fin().cats; return extra && !c.includes(extra) ? c.concat(extra) : c; };
 document.addEventListener('change', e => {
@@ -241,7 +242,7 @@ function weeklyCard(key, m) {
     '<p class="note">' + (w.left < 0 ? 'Se ha pasado' : 'Le quedan') + ' · gastado ' + money(w.spent) + ' · ' + fmtShort(w.start) + ' a ' + fmtShort(addDays(w.start, 6)) + '</p>' +
     (graf ? weekCharts(key, spends) :
       (spends.length ? spendRows(key, spends) : '<div class="empty">Sin gastos esta semana.</div>') +
-      '<button class="btn sem-add" data-act="finAddSpend" data-key="' + key + '" data-i="' + sel + '">+ Añadir gasto</button>') +
+      '<button class="btn sem-add" data-act="finAddSpend" data-key="' + key + '" data-i="' + sel + '">+ Añadir gasto</button><button class="btn ghost sem-add" data-act="bizum">Me han hecho un Bizum</button>') +
     '</section>';
 }
 function splitSegs(m) {
@@ -284,7 +285,7 @@ function segDetail(key, name) {
   const line = (n, v, cls) => '<div class="pop-row' + (cls ? ' ' + cls : '') + '"><span>' + n + '</span><b>' + money(v) + '</b></div>';
   let body = '', foot = '';
   if (name === 'Lista de gastos') {
-    m.expenses.filter(e => e.amount).forEach(e => rows.push(line(esc(e.name) + (e.formula ? '<small>' + esc(e.formula) + '</small>' : ''), e.amount)));
+    rows.push(groupRows('seg' + key, m.expenses.filter(e => e.amount), e => e.name, e => e.amount, e => line(esc(e.name) + (e.formula ? '<small>' + esc(e.formula) + '</small>' : ''), e.amount)));
     foot = line('Total', t.list, 'tot');
   } else if (name === 'Sobrante') {
     rows.push(line('Sueldo', m.salary));
@@ -375,8 +376,8 @@ function expenseCard(key, m) {
   const block = (kind, title, grp) => {
     const list = m.expenses.filter(e => grp ? e.group === grp : !e.group && e.kind === kind);
     return groupHead(title, money(sum(list, e => e.amount))) +
-      (list.length ? list.map(e => '<div class="row"><span class="label" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '">' + esc(e.name) + sumSub(e) + '</span>' +
-        '<span class="meta editable" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '" title="Editar importe">' + money(e.amount) + '</span>' + addBtn('expenses', e.id, key) + '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="expenses" data-id="' + e.id + '">×</button></div>').join('') : '<div class="empty">Nada.</div>');
+      (list.length ? groupRows('exp' + key + title, list, e => e.name, e => e.amount, e => '<div class="row"><span class="label" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '">' + esc(e.name) + sumSub(e) + (e.back && e.back.length ? '<small class="sub">' + esc(backText(e)) + '</small>' : '') + '</span>' +
+        '<span class="meta editable" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '" title="Editar importe">' + money(e.amount) + '</span>' + addBtn('expenses', e.id, key) + '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="expenses" data-id="' + e.id + '">×</button></div>') : '<div class="empty">Nada.</div>');
   };
   return '<section class="card c-exp"><h3>Gastos fijos y libres <span class="count">' + money(totals(m).list) + '</span></h3>' +
     '<div class="rest-bar ' + (totals(m).rest < 0 ? 'neg' : '') + '"><span>Queda disponible</span><b>' + money(totals(m).rest) + '</b></div>' +
@@ -657,7 +658,7 @@ function monthDetail(key, what) {
   const m = fin().months[key], t = totals(m);
   const line = (name, sub, amount) => '<div class="row"><span class="label">' + esc(name) + (sub ? '<small class="sub">' + esc(sub) + '</small>' : '') + '</span><span class="meta">' + money(amount) + '</span></div>';
   const lista = () => groupHead('Lista de ' + monthLabel(key).toLowerCase(), money(t.list)) +
-    m.expenses.filter(e => e.amount).sort((a, b) => b.amount - a.amount).map(e => line(e.name, e.kind === 'fijo' ? 'Fijo' : '', e.amount)).join('');
+    groupRows('mes' + key, m.expenses.filter(e => e.amount).sort((a, b) => b.amount - a.amount), e => e.name, e => e.amount, e => line(e.name, e.kind === 'fijo' ? 'Fijo' : '', e.amount));
   // Una línea por categoría; al pulsar se ven sus importes sueltos.
   const grouped = list => {
     const g = {};
@@ -904,6 +905,7 @@ function spendModal(key, s, isNew) {
   const days = '<option value="">Sin día</option>' + DAY_N.map((x, d) => { const n = DAY_N[(parseYmd(addDays(m.weeks[s.week], d)).getDay() + 6) % 7]; return '<option value="' + d + '"' + (d === cur ? ' selected' : '') + '>' + n.charAt(0).toUpperCase() + n.slice(1) + '</option>'; }).join('');
   openModal(isNew ? 'Nuevo gasto' : 'Cambiar gasto', amountField(amtText(s.amount, s.formula)) + field('Motivo', inp('note', s.note)) + field('Categoría', catFields(s.cat)) +
     '<div class="field-row">' + field('Semana', '<select class="input" name="week">' + weeks + '</select>') + field('Día', '<select class="input" name="day">' + days + '</select>') + '</div>' +
+    (isNew ? '' : '<div class="btn-row bz-btns"><button type="button" class="btn ghost" data-act="bizum" data-id="' + s.id + '">Me devuelven parte (Bizum)</button><button type="button" class="btn ghost" data-act="splitSpend" data-key="' + key + '" data-id="' + s.id + '">Separar una parte</button></div>') +
     (isNew ? '' : '<button type="button" class="btn ghost danger-btn" data-act="finDelSpend" data-key="' + key + '" data-id="' + s.id + '">Quitar este gasto</button>'), fd => {
     const raw = fd.get('amount'); if (isNaN(evalAmt(raw)) || !String(raw).trim()) { toast('Importe no válido'); return false; }
     const cat = readCat(fd); if (!cat) { toast('Elija la categoría'); return false; }

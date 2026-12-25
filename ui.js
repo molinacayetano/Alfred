@@ -112,9 +112,8 @@ function renderCocheNew() {
       : '<div class="empty">Faltan datos. Complételos abajo, en Mantenimiento.</div>') + '</section>' +
     '<section class="card"><h3>Gastos ' + expYear + ' <span class="btn-row"><button class="icon-btn" data-act="expYear" data-d="-1">‹</button><button class="icon-btn" data-act="expYear" data-d="1">›</button></span></h3>' +
     '<div class="total-big">' + eur(total) + '</div>' +
-    costs.slice(0, 12).map(c => '<div class="row"><span class="label">' + esc(c.name) + '<small class="sub">' + (c.noDay ? monthLabel(c.key).toLowerCase() : fmtShort(c.date)) + ' · ' + CAR_FROM[c.from] + '</small></span><span class="meta">' + money(c.amount) + '</span>' +
-      (c.from === 'tr' ? '<button class="icon-btn del" data-act="delExpense" data-id="' + c.id + '" aria-label="Borrar">×</button>' : '<span class="nodel"></span>') + '</div>').join('') +
-    (costs.length > 12 ? '<p class="note">Y ' + (costs.length - 12) + ' más, incluidos en el total.</p>' : '') +
+    groupRows('car' + expYear, costs, c => c.name, c => c.amount, c => '<div class="row"><span class="label">' + esc(c.name) + '<small class="sub">' + (c.noDay ? monthLabel(c.key).toLowerCase() : fmtShort(c.date)) + ' · ' + CAR_FROM[c.from] + '</small></span><span class="meta">' + money(c.amount) + '</span>' +
+      (c.from === 'tr' ? '<button class="icon-btn del" data-act="delExpense" data-id="' + c.id + '" aria-label="Borrar">×</button>' : '<span class="nodel"></span>') + '</div>') +
     (costs.length ? '' : '<div class="empty">Sin gastos este año.</div>') +
     '<button class="btn wide-btn" data-act="newExpense">+ Gasto del coche</button></section></div>' +
     '<details class="car-more"><summary>Mantenimiento, revisiones y uso semanal</summary><div class="grid">' + maintCard() + planCard() +
@@ -153,9 +152,10 @@ function plusBody() {
   }
   let h = '<div class="tabs">' + ['Gasto', 'Tarea', 'Cita', 'Preguntar'].map(k => '<button type="button" class="' + (p.kind === k ? 'on' : '') + '" data-act="plusKind" data-k="' + k + '">' + k + '</button>').join('') + '</div>';
   if (p.kind === 'Gasto') {
-    h += input('amount', '¿Cuánto? (vale 12+3,50)', 'inputmode="decimal"') + '<p class="lbl">Toque su categoría y queda guardado</p>' +
+    h += '<div class="plus-amt">' + moneyInput('amount', p.amount, 'data-plus-f="amount" placeholder="¿Cuánto?"') + '</div><p class="lbl">Toque su categoría y queda guardado</p>' +
       '<div class="chips">' + fin().cats.map(c => '<button type="button" class="chip" data-act="plusSpend" data-c="' + esc(c) + '">' + esc(c) + '</button>').join('') +
-      '<button type="button" class="chip dashed" data-act="plusNewCat">+ Nueva categoría</button></div>';
+      '<button type="button" class="chip dashed" data-act="plusNewCat">+ Nueva categoría</button></div>' +
+      '<button type="button" class="btn ghost wide-btn" data-act="bizum">Me han hecho un Bizum</button>';
   } else if (p.kind === 'Preguntar') {
     h += (p.ans ? '<div class="ans">' + esc(p.ans) + '</div>' : '') +
       '<div class="chips">' + QUESTIONS.map((q, i) => '<button type="button" class="chip" data-act="plusAsk" data-i="' + i + '">' + q[0] + '</button>').join('') + '</div>' +
@@ -200,6 +200,7 @@ Object.assign(ACTIONS, {
   plusSave() { plusSaveTask(); },
   plusAsk(el) { plus.ans = QUESTIONS[el.dataset.i][2](); plusDraw(); },
   plusNewCat() {
+    plus.amount = document.querySelector('#plus [data-plus-f="amount"]').value;
     let c = (prompt('Nombre de la nueva categoría') || '').trim();
     if (!c) return;
     c = c.charAt(0).toUpperCase() + c.slice(1);
@@ -207,7 +208,7 @@ Object.assign(ACTIONS, {
     plusDraw();
   },
   plusSpend(el) {
-    const raw = plus.amount, amount = evalAmt(raw), w = findWeek(today());
+    const raw = document.querySelector('#plus [data-plus-f="amount"]').value, amount = evalAmt(raw), w = findWeek(today());
     if (!(amount > 0)) return toast('Escriba primero el importe');
     if (!w) return toast('Primero cree el mes en Finanzas');
     const s = { id: uid(), week: w.i, cat: el.dataset.c, note: '', date: today() };

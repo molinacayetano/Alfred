@@ -352,8 +352,8 @@ function trMovsCard() {
   const list = trade().movs.filter(m => m.pot === trPot).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   return '<section class="card wide c-exp"><h3>Movimientos <span class="count">' + list.length + '</span></h3><div class="btn-row">' +
     Object.keys(TR_POTS).concat('ignorar').map(k => '<button class="btn small' + (trPot === k ? '' : ' ghost') + '" data-act="trPot" data-k="' + k + '">' + trLabel(k) + '</button>').join('') + '</div>' +
-    (list.length ? list.map(m => '<div class="row"><span class="label" data-act="trEdit" data-id="' + m.id + '">' + esc(m.desc || m.cat || 'Sin concepto') + '<small class="sub">' + (m.date ? fmtShortY(m.date) : 'Del Excel') + (m.cat ? ' · ' + esc(m.cat) : '') + '</small></span>' +
-      '<span class="meta ' + (m.amount < 0 ? '' : 'pos') + '">' + signed(m.amount) + '</span><button class="icon-btn del" data-act="trDel" data-id="' + m.id + '">×</button></div>').join('') : '<div class="empty">Nada en este apartado.</div>') + '</section>';
+    (list.length ? groupRows('tr' + trPot, list, m => m.desc || m.cat || 'Sin concepto', m => m.amount, m => '<div class="row"><span class="label" data-act="trEdit" data-id="' + m.id + '">' + esc(m.desc || m.cat || 'Sin concepto') + '<small class="sub">' + (m.date ? fmtShortY(m.date) : 'Del Excel') + (m.cat ? ' · ' + esc(m.cat) : '') + '</small></span>' +
+      '<span class="meta ' + (m.amount < 0 ? '' : 'pos') + '">' + signed(m.amount) + '</span><button class="icon-btn del" data-act="trDel" data-id="' + m.id + '">×</button></div>') : '<div class="empty">Nada en este apartado.</div>') + '</section>';
 }
 function trPlanCard() {
   const t = trade();

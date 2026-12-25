@@ -125,6 +125,7 @@ function histText(ops, before) {
   const added = ops.find(o => o.a === undefined && jObj(o.b)), gone = ops.find(o => o.b === undefined && jObj(o.a));
   const hecho = ops.find(o => o.p[0] === 'tasks' && o.p[o.p.length - 1] === 'done' && o.b === true);
   if (hecho) { const x = (before.tasks || []).find(t => t.id === hecho.p[1].k); if (x) return 'Hecho: ' + x.text; }
+  if (added && added.b.who !== undefined) return 'Bizum' + (added.b.who ? ' de ' + added.b.who : '') + ': ' + money(sum(ops.filter(o => o.a === undefined && jObj(o.b) && o.b.who !== undefined), o => o.b.amount));
   if (added && added.b.from && added.b.to) return money(added.b.amount) + ' de ' + BAGS[added.b.from] + ' a ' + BAGS[added.b.to];
   if (added && what(added.b)) return 'Añadido: ' + what(added.b);
   if (gone && what(gone.a)) return 'Borrado: ' + what(gone.a);
@@ -204,3 +205,108 @@ function histRefresh() {
   const el = document.getElementById('histCard');
   if (el) el.outerHTML = histCard();
 }
+
+/* ---------- Norma: los gastos repetidos se agrupan, se despliegan y salen todos ---------- */
+const openGroups = new Set();
+function groupRows(id, items, nameOf, amountOf, rowFn) {
+  const g = new Map();
+  items.forEach(x => { const n = String(nameOf(x) || 'Sin nombre').trim(), k = n.toLowerCase(); if (!g.has(k)) g.set(k, { n, list: [] }); g.get(k).list.push(x); });
+  return Array.from(g).map(([k, v]) => {
+    if (v.list.length === 1) return rowFn(v.list[0]);
+    const gid = id + '|' + k;
+    return '<details class="grupo" data-g="' + esc(gid) + '"' + (openGroups.has(gid) ? ' open' : '') + '><summary><span>' + esc(v.n) + ' <small>' + v.list.length + ' ›</small></span><span class="meta">' + money(sum(v.list, amountOf)) + '</span></summary>' + v.list.map(rowFn).join('') + '</details>';
+  }).join('');
+}
+document.addEventListener('toggle', e => {
+  const g = e.target.dataset && e.target.dataset.g; if (!g) return;
+  if (e.target.open) openGroups.add(g); else openGroups.delete(g);
+}, true);
+
+/* ---------- Bizums: se reparten entre varios gastos, enteros o en parte ---------- */
+const backText = x => (x.back || []).map(b => 'Bizum' + (b.who ? ' de ' + b.who : '') + ' −' + money(b.amount)).join(' · ');
+// Resta una parte y deja la cuenta a la vista («45-20»), como en la hoja.
+function lessAmount(x, amount) {
+  const text = amtText(x.amount, x.formula) + '-' + amtText(amount);
+  setAmount(x, text);
+}
+function bizumItems() {
+  const months = fin().months, from = addDays(today(), -62), out = [];
+  Object.keys(months).sort().forEach(k => months[k].spends.forEach(s => {
+    const date = s.date || months[k].weeks[s.week] || k + '-01';
+    if (s.amount > 0 && date >= from) out.push({ id: s.id, key: k, type: 'spends', date, name: s.note || s.cat || 'Gasto', it: s });
+  }));
+  out.sort((a, b) => b.date.localeCompare(a.date));
+  const cur = today().slice(0, 7), prev = addMonths(cur + '-01', -1).slice(0, 7);
+  [cur, prev].forEach(k => { if (months[k]) months[k].expenses.forEach(e => { if (e.amount > 0) out.push({ id: e.id, key: k, type: 'expenses', date: e.date || k + '-01', name: e.name, it: e }); }); });
+  return out;
+}
+// shares: [{ id, amount }]. Devuelve el aviso de error, o '' si queda repartido.
+function bizumApply(total, who, shares) {
+  if (!(total > 0)) return 'Escriba cuánto le han enviado.';
+  const all = bizumItems(), list = shares.filter(x => x.amount > 0);
+  if (!list.length) return 'Ponga cuánto va a cada cosa.';
+  if (sum(list, x => x.amount) > total + 0.001) return 'Ha repartido más de lo que le han enviado.';
+  for (const x of list) {
+    const t = all.find(a => a.id === x.id);
+    if (!t) return 'Ese gasto ya no está.';
+    if (x.amount > t.it.amount + 0.001) return 'En «' + t.name + '» solo hay ' + money(t.it.amount) + '.';
+  }
+  const bid = uid();
+  list.forEach(x => {
+    const t = all.find(a => a.id === x.id);
+    lessAmount(t.it, x.amount);
+    (t.it.back = t.it.back || []).push({ id: bid + '-' + x.id, who, amount: r2(x.amount), date: today() });
+  });
+  return '';
+}
+function bizumModal(only) {
+  const all = bizumItems(), list = only ? all.filter(x => x.id === only) : all;
+  if (!list.length) return toast('No hay gastos recientes a los que asociarlo');
+  const row = x => '<div class="row bz"><span class="label" data-act="bzFill">' + esc(x.name) + '<small class="sub">' + fmtShort(x.date) + ' · ' + money(x.it.amount) + (x.it.back && x.it.back.length ? ' · ' + esc(backText(x.it)) : '') + '</small></span><input class="input" data-bz="' + x.id + '" name="bz_' + x.id + '" inputmode="decimal" autocomplete="off" placeholder="0"></div>';
+  const block = (title, type) => { const l = list.filter(x => x.type === type); return l.length ? '<div class="sub-h">' + title + '</div>' + l.map(row).join('') : ''; };
+  openModal('Me han hecho un Bizum', field('¿Cuánto?', moneyInput('total', '', 'data-bz-total required')) + field('¿Quién?', inp('who', '', 'placeholder="Ej.: Mamá"')) +
+    '<p class="note">Ponga cuánto va a cada cosa. Puede ser solo una parte. Tocar el nombre rellena la cifra.</p><p class="bz-left" id="bzLeft"></p>' +
+    block('Gasto semanal', 'spends') + block('Fijos y variables', 'expenses'), fd => {
+    const shares = list.map(x => ({ id: x.id, amount: evalAmt(fd.get('bz_' + x.id)) || 0 }));
+    const err = bizumApply(evalAmt(fd.get('total')), String(fd.get('who') || '').trim(), shares);
+    if (err) { toast(err); return false; }
+    save(); render(); toast('Bizum repartido');
+  }, 'Guardar');
+}
+const bzAssigned = () => sum(Array.from(document.querySelectorAll('[data-bz]')), i => evalAmt(i.value) || 0);
+function bzShow() {
+  const el = document.getElementById('bzLeft'), t = document.querySelector('[data-bz-total]');
+  if (el && t) { const left = r2((evalAmt(t.value) || 0) - bzAssigned()); el.textContent = 'Queda por repartir: ' + money(left); el.classList.toggle('neg', left < 0); }
+}
+document.addEventListener('input', e => { if (e.target.dataset && (e.target.dataset.bz !== undefined || e.target.dataset.bzTotal !== undefined)) bzShow(); });
+
+/* ---------- Separar una parte de un gasto (un ticket con varias cosas) ---------- */
+function splitSpend(key, id, amount, cat, note) {
+  const m = fin().months[key], s = m.spends.find(x => x.id === id);
+  if (!s || !(amount > 0) || amount >= s.amount) return 'La parte debe ser menor que el gasto.';
+  if (!cat) return 'Elija la categoría.';
+  lessAmount(s, amount);
+  const part = { id: uid(), week: s.week, cat, note, amount: r2(amount) };
+  if (s.date) part.date = s.date;
+  m.spends.push(part);
+  return '';
+}
+Object.assign(ACTIONS, {
+  bizum(el) { if (typeof plusClose === 'function') plusClose(); bizumModal(el.dataset.id); },
+  bzFill(el) {
+    const input = el.parentNode.querySelector('[data-bz]'), t = document.querySelector('[data-bz-total]');
+    const item = bizumItems().find(x => x.id === input.dataset.bz);
+    const free = r2((evalAmt(t.value) || 0) - bzAssigned() + (evalAmt(input.value) || 0));
+    input.value = item && free > 0 ? amtText(Math.min(free, item.it.amount)) : item && !t.value ? amtText(item.it.amount) : '';
+    bzShow();
+  },
+  splitSpend(el) {
+    const key = el.dataset.key, id = el.dataset.id, s = fin().months[key].spends.find(x => x.id === id);
+    openModal('Separar una parte', '<p class="note">De «' + esc(s.note || s.cat) + '» (' + money(s.amount) + '). La parte sale de aquí y queda como gasto propio.</p>' +
+      field('¿Cuánto?', moneyInput('amount', '', 'required')) + field('Categoría', catFields('')) + field('Qué es', inp('note', '', 'placeholder="Ej.: regalo del tío"')), fd => {
+      const err = splitSpend(key, id, evalAmt(fd.get('amount')), readCat(fd), String(fd.get('note') || '').trim());
+      if (err) { toast(err); return false; }
+      save(); render(); toast('Separado');
+    }, 'Separar');
+  }
+});

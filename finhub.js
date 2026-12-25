@@ -65,7 +65,7 @@ function finPieCard(title, kind, key) {
   const stops = d.parts.map(s => { const a = acc; acc += s.p; return s.c + ' ' + a + '% ' + acc + '%'; });
   return '<section class="card"><h3>' + title + ' <button class="link" data-act="finPie" data-kind="' + kind + '" data-key="' + key + '">Ampliar ›</button></h3>' +
     '<div class="donut-wrap zoom" data-act="finPie" data-kind="' + kind + '" data-key="' + key + '" title="Ampliar"><div class="donut" style="background:conic-gradient(' + stops.join(',') + ')"><div><b>' + d.big + '</b><small>' + d.small.toLowerCase() + '</small></div></div>' +
-    '<div class="legend">' + d.parts.slice(0, 6).map(s => '<div><i style="background:' + s.c + '"></i><span>' + esc(s.n) + '</span><b>' + Math.round(s.p) + '%</b></div>').join('') + '</div></div></section>';
+    '<div class="legend">' + d.parts.map(s => '<div><i style="background:' + s.c + '"></i><span>' + esc(s.n) + '</span><b>' + Math.round(s.p) + '%</b></div>').join('') + '</div></div></section>';
 }
 
 /* ---------- Barras por mes que se abren en grande ---------- */

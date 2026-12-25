@@ -197,7 +197,7 @@ function cocheFondoCard() {
   const gastado = S.car.expenses.filter(e => e.date.startsWith(String(expYear))).reduce((s, e) => s + Number(e.amount), 0);
   return '<section class="card"><h3>Ahorro del coche</h3><div class="total-big">' + eur(p.balance) + '</div>' +
     '<p class="note">Suma al marcar la transferencia del coche y resta con cada gasto nuevo del coche (también en Trade Republic y en su hoja de Google).</p>' +
-    (done.length ? '<div class="sub-h">Últimas transferencias</div>' + done.slice(0, 4).map(x => '<div class="row"><span class="label">Transferido</span><span class="meta">' + fmtShort(x.d) + '</span><span class="meta">' + eur(x.v) + '</span></div>').join('') : '') +
+    (done.length ? '<div class="sub-h">Últimas transferencias</div>' + done.map(x => '<div class="row"><span class="label">Transferido</span><span class="meta">' + fmtShort(x.d) + '</span><span class="meta">' + eur(x.v) + '</span></div>').join('') : '') +
     '<p class="note">Gastado en ' + expYear + ': ' + eur(gastado) + '</p></section>';
 }
 function planCard() {

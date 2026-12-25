@@ -45,15 +45,14 @@ function briefScript() {
 
   const open = S.tasks.filter(x => !x.done && x.date && x.date <= t).sort(taskSort);
   const n = open.length;
-  const names = open.slice(0, 5).map(x => (x.time ? x.time + ' · ' : '') + x.text + (x.date < t ? ' (atrasada)' : ''));
-  if (n > 5) names.push('y ' + (n - 5) + ' más');
+  const names = open.map(x => (x.time ? x.time + ' · ' : '') + x.text + (x.date < t ? ' (atrasada)' : ''));
   add(n > 10 ? 'tareas-mas' : 'tareas-' + n, n ? '📝' : '🌿', String(n), n === 1 ? 'tarea' : 'tareas', { items: names });
 
   const dates = S.fechas.map(f => ({ f, o: nextOcc(f) })).filter(x => x.o.days <= 7).sort((a, b) => a.o.days - b.o.days);
   if (dates.length) {
     const first = dates[0];
     add(first.o.days === 0 ? 'fecha-hoy' : 'fecha-pronto', first.f.kind === 'cumple' ? '🎂' : '💛', first.f.name, inDays(first.o.days),
-      { items: dates.slice(0, 3).map(x => (x.f.kind === 'cumple' ? 'Cumpleaños de ' : x.f.kind === 'aniversario' ? 'Aniversario: ' : '') + x.f.name + ' · ' + inDays(x.o.days)) });
+      { items: dates.map(x => (x.f.kind === 'cumple' ? 'Cumpleaños de ' : x.f.kind === 'aniversario' ? 'Aniversario: ' : '') + x.f.name + ' · ' + inDays(x.o.days)) });
   }
 
   const y = addDays(t, -1);
@@ -63,7 +62,7 @@ function briefScript() {
 
   // El coche: solo lo que está al caer; lo ya vencido se recuerda los lunes.
   const car = S.car.items.map(it => ({ it, st: carStatus(it) })).filter(x => x.st.state === 'soon' || (x.st.state === 'over' && monIdx(t) === 0));
-  if (car.length) add('coche', '🚗', 'Coche', 'revisión', { items: car.slice(0, 3).map(x => x.it.name.replace(/ \(revisar\)/, '')) });
+  if (car.length) add('coche', '🚗', 'Coche', 'revisión', { items: car.map(x => x.it.name.replace(/ \(revisar\)/, '')) });
 
   const money = moneyScene(t);
   if (money) out.push(money);
