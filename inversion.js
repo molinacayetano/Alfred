@@ -12,13 +12,43 @@ async function invSync() {
   invBusy = true; invStatus = 'Leyendo eToro…'; invDraw();
   try {
     if (typeof cuRate === 'function') await cuRate();
-    const res = await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ clave: c.key }) });
+    const res = await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ clave: c.key, desde: c.informe ? c.informe.end : null }) });
     if (!res.ok) throw new Error('error ' + res.status);
     const j = await res.json();
     if (j.error) throw new Error(j.error);
-    invC().data = j; invC().checked = today(); save(); invStatus = '';
+    const ventas = j.ventas, capital = j.capital, fallo = j.ventasError; delete j.ventas; delete j.capital; delete j.ventasError;
+    invC().data = j; invStatus = fallo ? 'No he podido traer las ventas nuevas: ' + fallo : '';
+    const falta = invAdd(ventas, capital); if (falta) invStatus = falta;
+    invC().checked = today(); save();
   } catch (e) { invStatus = 'No he podido leer eToro: ' + e.message; }
   invBusy = false; invDraw();
+}
+/* Lo vendido después del informe se guarda aparte, por número de operación: así no se cuenta dos veces */
+function invAdd(ventas, capital) {
+  const c = invC(), inf = c.informe; if (!inf || !ventas) return '';
+  const v = (c.vivo = c.vivo || { ventas: {}, cap: {} }), rate = fin().cuentas && fin().cuentas.rate && fin().cuentas.rate.v;
+  let otros = 0;
+  ventas.forEach(x => {
+    if (!(x.f > inf.end) || v.ventas[x.id]) return;
+    if (!inf.who.includes(x.quien)) { otros++; return; }
+    if (rate) v.ventas[x.id] = { f: x.f, q: x.quien, usd: x.usd, eur: r2(x.usd * rate), n: x.activo };
+  });
+  Object.assign(v.cap, capital || {});
+  v.end = today();
+  return otros ? otros + ' ventas no son de ' + inf.who.join(' ni de ') + ' y no salen en las gráficas.' : '';
+}
+let invJoined = null, invSign = '';
+/* El informe más lo nuevo */
+function invFull() {
+  const c = invC(), inf = c.informe, v = c.vivo;
+  if (!inf || !v || !v.end || v.end <= inf.end) return inf;
+  const list = Object.values(v.ventas).filter(x => x.f > inf.end), sign = [inf.end, v.end, list.length, Object.keys(v.cap).length].join('|');
+  if (sign === invSign && invJoined) return invJoined;
+  const names = inf.names.slice();
+  const nuevos = list.map(x => { let i = names.indexOf(x.n); if (i < 0) i = names.push(x.n) - 1; return [diffDays(inf.start, x.f), inf.who.indexOf(x.q), 0, Math.round(x.eur * 100), Math.round(x.usd * 100), i]; })
+    .filter(e => e[1] >= 0);
+  invSign = sign;
+  return (invJoined = Object.assign({}, inf, { end: v.end, names, ev: inf.ev.concat(nuevos), cap: Object.assign({}, v.cap, inf.cap) }));
 }
 function invDraw() { const el = document.getElementById('invBox'); if (el) el.outerHTML = invDetail(); }
 const invNow = () => { const d = invC().data; return d ? invEur(d.total) : null; };
@@ -27,14 +57,14 @@ const invFile = label => '<label class="btn small ghost" style="cursor:pointer">
 function invDetail() {
   const inf = invC().informe;
   if (!inf) return '<div id="invBox"><section class="card"><h3>Su informe de eToro</h3><p class="note">Cargue una vez el archivo <b>alfred-etoro.json</b> y verá sus gráficas.</p><div class="btn-row">' + invFile('Cargar mi informe') + '</div></section>' + invLive() + '</div>';
-  return '<div id="invBox">' + ET.html(inf, invNow()) + '<details class="card"' + (invStatus ? ' open' : '') + '><summary>Cartera de hoy y conexión</summary>' + invLive() + '<div class="btn-row">' + invFile('Cargar otro informe') + '</div></details></div>';
+  return '<div id="invBox">' + ET.html(invFull(), invNow()) + '<details class="card"' + (invStatus ? ' open' : '') + '><summary>Cartera de hoy y conexión</summary>' + invLive() + '<div class="btn-row">' + invFile('Cargar otro informe') + '</div></details></div>';
 }
 document.addEventListener('change', async e => {
   if (e.target.id !== 'invInforme' || !e.target.files[0]) return;
   try {
     const j = JSON.parse(await e.target.files[0].text());
     if (j.tipo !== 'alfred-etoro' || !Array.isArray(j.ev)) throw new Error('otro archivo');
-    invC().informe = j; save(); render(); toast('Informe cargado');
+    invC().informe = j; delete invC().vivo; invC().checked = ''; invSign = ''; save(); render(); toast('Informe cargado'); invSync();
   } catch (err) { toast('Ese archivo no es el informe de Alfred'); }
 });
 

@@ -21,6 +21,10 @@ function doPost(e) {
     if (p.clave !== CLAVE) return salida({ error: 'Clave incorrecta' });
     var d = diario();
     d.hist = historial();
+    d.capital = capitalPorMes();
+    if (/^\d{4}-\d\d-\d\d$/.test(p.desde || '')) {
+      try { d.ventas = ventas(p.desde); } catch (e) { d.ventasError = String((e && e.message) || e); }
+    }
     return salida(d);
   } catch (err) {
     return salida({ error: String((err && err.message) || err) });
@@ -64,6 +68,7 @@ function leerCartera() {
     var a = activos[id] || (activos[id] = { id: id, inv: 0, gan: 0 });
     a.inv += n(p, ['amount']); a.gan += ganancia(p);
   });
+  recordarCopias(lista(c, ['mirrors']));
   lista(c, ['mirrors']).forEach(function (m) {
     var inv = n(m, ['availableAmount']) - n(m, ['closedPositionsNetProfit']), gan = n(m, ['closedPositionsNetProfit']);
     lista(m, ['positions']).forEach(function (p) { inv += n(p, ['amount']); gan += ganancia(p); });
@@ -111,6 +116,9 @@ function apuntar(d) {
   var mes = JSON.parse(props.getProperty(k) || '{}');
   mes[d.fecha] = [d.total, d.ganancia];
   props.setProperty(k, JSON.stringify(mes));
+  // Dinero sin ganancias abiertas al empezar cada mes: sirve para el % del mes
+  var c = 'c_' + d.fecha.slice(0, 7);
+  if (!props.getProperty(c)) props.setProperty(c, String(red(d.libre + d.invertido)));
 }
 function historial() {
   var todo = PropertiesService.getScriptProperties().getProperties(), out = [];
@@ -119,6 +127,51 @@ function historial() {
     Object.keys(mes).sort().forEach(function (f) { out.push([f, mes[f][0], mes[f][1]]); });
   });
   return out.slice(-730);
+}
+
+// A quién pertenece cada copia. Se recuerda aunque luego deje de copiarle.
+function recordarCopias(mirrors) {
+  var props = PropertiesService.getScriptProperties(), m = JSON.parse(props.getProperty('copias') || '{}');
+  mirrors.forEach(function (x) {
+    var id = campo(x, ['mirrorID']), quien = campo(x, ['parentUsername']);
+    if (id && quien) m[id] = quien;
+  });
+  props.setProperty('copias', JSON.stringify(m));
+}
+function capitalPorMes() {
+  var todo = PropertiesService.getScriptProperties().getProperties(), out = {};
+  Object.keys(todo).forEach(function (k) { if (k.indexOf('c_') === 0) out[k.slice(2)] = Number(todo[k]); });
+  return out;
+}
+// Operaciones vendidas desde una fecha (eToro solo deja pedir menos de un año)
+function ventas(desde) {
+  var tope = Utilities.formatDate(new Date(Date.now() - 360 * 864e5), 'Europe/Madrid', 'yyyy-MM-dd');
+  if (desde < tope) desde = tope;
+  var copias = JSON.parse(PropertiesService.getScriptProperties().getProperty('copias') || '{}');
+  var out = [], vistos = {};
+  for (var pag = 1; pag <= 40; pag++) {
+    var j = pedir('v1/trading/info/trade/history?minDate=' + desde + '&page=' + pag + '&pageSize=100');
+    var filas = Array.isArray(j) ? j : campo(j, ['items', 'data', 'trades']) || [];
+    var nuevas = 0;
+    filas.forEach(function (x) {
+      var id = String(campo(x, ['positionId']));
+      if (vistos[id]) return;
+      vistos[id] = true; nuevas++;
+      out.push({
+        id: id, f: String(campo(x, ['closeTimestamp'])).slice(0, 10), usd: n(x, ['netProfit']),
+        quien: copias[campo(x, ['socialTradeId', 'mirrorId'])] || '', activo: String(campo(x, ['instrumentId']))
+      });
+    });
+    if (!nuevas) break;
+  }
+  var ids = [], nombres = {};
+  out.forEach(function (v) { if (ids.indexOf(v.activo) < 0) ids.push(v.activo); });
+  for (var i = 0; i < ids.length; i += 80) {
+    var parte = nombresDe(ids.slice(i, i + 80));
+    Object.keys(parte).forEach(function (k) { nombres[k] = parte[k]; });
+  }
+  out.forEach(function (v) { v.activo = nombres[v.activo] || 'Activo ' + v.activo; });
+  return out;
 }
 
 function salida(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
