@@ -52,20 +52,22 @@ function invFull() {
 }
 function invDraw() { const el = document.getElementById('invBox'); if (el) el.outerHTML = invDetail(); }
 const invNow = () => { const d = invC().data; return d ? invEur(d.total) : null; };
-const invFile = label => '<label class="btn small ghost" style="cursor:pointer">' + label + '<input type="file" id="invInforme" accept=".json,application/json" hidden></label>';
+const invFile = label => '<label class="btn small ghost" style="cursor:pointer">' + label + '<input type="file" id="invInforme" accept=".pdf,.json,application/pdf,application/json" hidden></label>';
 /* La pantalla con el informe; debajo, la conexión diaria */
 function invDetail() {
   const inf = invC().informe;
-  if (!inf) return '<div id="invBox"><section class="card"><h3>Su informe de eToro</h3><p class="note">Cargue una vez el archivo <b>alfred-etoro.json</b> y verá sus gráficas.</p><div class="btn-row">' + invFile('Cargar mi informe') + '</div></section>' + invLive() + '</div>';
+  if (!inf) return '<div id="invBox"><section class="card"><h3>Su informe de eToro</h3><p class="note">Cargue una vez el extracto de eToro en <b>PDF</b> (en español) y verá sus gráficas. Se lee en este aparato.</p><div class="btn-row">' + invFile('Cargar mi informe') + '</div></section>' + invLive() + '</div>';
   return '<div id="invBox">' + ET.html(invFull(), invNow()) + '<details class="card"' + (invStatus ? ' open' : '') + '><summary>Cartera de hoy y conexión</summary>' + invLive() + '<div class="btn-row">' + invFile('Cargar otro informe') + '</div></details></div>';
 }
 document.addEventListener('change', async e => {
   if (e.target.id !== 'invInforme' || !e.target.files[0]) return;
+  const file = e.target.files[0], isPdf = /\.pdf$/i.test(file.name);
+  if (isPdf) toast('Leyendo el extracto…');
   try {
-    const j = JSON.parse(await e.target.files[0].text());
+    const j = isPdf ? etoroPdf(await pdfPages(await file.arrayBuffer())) : JSON.parse(await file.text());
     if (j.tipo !== 'alfred-etoro' || !Array.isArray(j.ev)) throw new Error('otro archivo');
     invC().informe = j; delete invC().vivo; invC().checked = ''; invSign = ''; save(); render(); toast('Informe cargado'); invSync();
-  } catch (err) { toast('Ese archivo no es el informe de Alfred'); }
+  } catch (err) { toast(isPdf ? 'No he podido leer el PDF: ' + err.message : 'Ese archivo no es el informe de Alfred'); }
 });
 
 function invCurve(hist) {

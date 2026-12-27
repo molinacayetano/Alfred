@@ -75,6 +75,12 @@ function pdfReader(s, pos) {
 const latin = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768)); return s; };
 const rawBytes = s => Uint8Array.from(s, c => c.charCodeAt(0));
 async function inflate(bytes) {
+  if (!bytes.length) return ''; // bloques vacíos: los trae el extracto de eToro
+  // Algunos PDF dejan un salto de línea al final y el navegador protesta: se quita y se reintenta
+  for (let cut = 0; cut < 2; cut++) { try { return await inflateRaw(bytes.subarray(0, bytes.length - cut)); } catch (e) { /* otro intento */ } }
+  return inflateRaw(bytes.subarray(0, bytes.length - 2));
+}
+async function inflateRaw(bytes) {
   const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
   const parts = [];
   try { for (;;) { const x = await reader.read(); if (x.done) break; parts.push(x.value); } } catch (e) { if (!parts.length) throw e; } // algún byte sobrante al final

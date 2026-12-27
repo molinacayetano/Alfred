@@ -121,8 +121,10 @@ button.pt { cursor: pointer; }
 .bk-eff { color: var(--c) !important; }
 
 /* ===== Norma: todo centrado, se abra donde se abra ===== */
-@media (min-width: 861px) {
+@media (min-width: 620px) {
   .main > * { margin-left: auto; margin-right: auto; }
+}
+@media (min-width: 861px) {
   .main:has(> .ct-wallet) { max-width: 688px; margin-left: auto; margin-right: auto; }
   .main:has(> .hoy) { max-width: 708px; margin-left: auto; margin-right: auto; }
 }
