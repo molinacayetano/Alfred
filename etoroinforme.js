@@ -42,7 +42,9 @@ function etoroPdf(pages) {
   if (!good.length || (said && Math.abs(num(said[1]) - sumUsd) > 0.5)) throw new Error('las sumas no cuadran con el resumen del extracto');
 
   /* Actividad: ingresos y capital realizado al empezar cada mes */
-  const who = [], dep = [], depUsd = [], equity = [];
+  const who = [], dep = [], depUsd = [], equity = [], puesto = {};
+  let libre = 0; // dinero ingresado que aún no está en ninguna copia
+  const meter = (quien, day) => { (puesto[quien] = puesto[quien] || []).push([day, eur2(libre)]); libre = 0; };
   for (let i = b + 1; i < d; i++) {
     const l = lines[i], first = l.cells[0];
     if (!DT.test(first.s) || first.x > 60) continue;
@@ -50,11 +52,18 @@ function etoroPdf(pages) {
     if (eq !== null) equity.push([day, eq]);
     const copy = l.t.match(/Comenzar a copiar (\S+)/);
     if (copy && !who.includes(copy[1])) who.push(copy[1]);
+    if (copy) meter(copy[1], day);
+    else if (who.includes(l.cells[1] && l.cells[1].s) && /Account balance to/.test((lines[i - 1] || {}).t || '')) meter(l.cells[1].s, day);
+    if (/conversión/.test(((lines[i - 1] || {}).t || '') + l.t + ((lines[i + 1] || {}).t || '')) && first.x < 60) {
+      const fee = l.cells.find(c => /^\([\d,]+\.\d\d\)$/.test(c.s) && Math.abs(mid(c) - 310) < 18);
+      if (fee) libre += num(fee.s);
+    }
     const kind = l.cells[1] && /^(Depósito|Transfer)/.exec(l.cells[1].s);
     if (!kind) continue;
     const usd = numAt(l, 310, 18);
     if (usd === null) continue;
     depUsd.push([day, usd]);
+    libre += usd;
     if (kind[1] === 'Depósito') {
       const near = [l, lines[i - 1], lines[i + 1]].filter(x => x && x.n === l.n && Math.abs(x.y - l.y) < 9).flatMap(x => x.cells);
       const e = near.map(c => c.s.match(/([\d,]+\.\d\d) EUR/)).find(Boolean);
@@ -97,5 +106,6 @@ function etoroPdf(pages) {
     const before = equity.filter(x => x[0].slice(0, 7) < m);
     cap[m] = eur2((before.length ? before[before.length - 1][1] : 0) + depUsd.filter(x => x[0].slice(0, 7) === m).reduce((s, x) => s + x[1], 0));
   }
-  return { tipo: 'alfred-etoro', v: 1, start, end, value: summary ? num(summary[1]) : 0, dep, transfer: moved ? num(moved[1]) : 0, who: investors, names, cap, ev };
+  const user = lines.slice(0, 12).map(l => l.t.match(/Nombre de usuario:\s*(\S+)/)).find(Boolean);
+  return { tipo: 'alfred-etoro', v: 1, user: user ? user[1] : '', puesto, start, end, value: summary ? num(summary[1]) : 0, dep, transfer: moved ? num(moved[1]) : 0, who: investors, names, cap, ev };
 }

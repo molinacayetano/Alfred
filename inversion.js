@@ -12,13 +12,17 @@ async function invSync() {
   invBusy = true; invStatus = 'Leyendo eToro…'; invDraw();
   try {
     if (typeof cuRate === 'function') await cuRate();
-    const res = await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ clave: c.key, desde: c.informe ? c.informe.end : null }) });
+    const res = await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ clave: c.key, desde: c.informe ? c.informe.end : null, rend: c.informe ? [c.informe.user].concat(c.informe.who).filter(Boolean) : [] }) });
     if (!res.ok) throw new Error('error ' + res.status);
     const j = await res.json();
     if (j.error) throw new Error(j.error);
     const ventas = j.ventas, capital = j.capital, fallo = j.ventasError; delete j.ventas; delete j.capital; delete j.ventasError;
+    const rend = j.rend, rendFallo = j.rendError; delete j.rend; delete j.rendError;
+    if (rend && Object.keys(rend).length) c.rend = Object.assign({}, c.rend, rend);
     invC().data = j; invStatus = fallo ? 'No he podido traer las ventas nuevas: ' + fallo : '';
     const falta = invAdd(ventas, capital); if (falta) invStatus = falta;
+    if (rendFallo) invStatus = 'eToro no me da la rentabilidad de ' + rendFallo;
+    else if (c.informe && !rend) invStatus = 'Para ver cada periodo, copie el programa nuevo en Google.';
     invC().checked = today(); save();
   } catch (e) { invStatus = 'No he podido leer eToro: ' + e.message; }
   invBusy = false; invDraw();
@@ -66,7 +70,7 @@ const invFile = label => '<label class="btn small ghost" style="cursor:pointer">
 function invDetail() {
   const inf = invC().informe;
   if (!inf) return '<div id="invBox"><section class="card"><h3>Su informe de eToro</h3><p class="note">Cargue una vez el extracto de eToro en <b>PDF</b> (en español) y verá sus gráficas. Se lee en este aparato.</p><div class="btn-row">' + invFile('Cargar mi informe') + '</div></section>' + invLive() + '</div>';
-  return '<div id="invBox">' + ET.html(invFull(), invNow(), invCopias()) + '<details class="card"' + (invStatus ? ' open' : '') + '><summary>Cartera de hoy y conexión</summary>' + invLive() + '<div class="btn-row">' + invFile('Cargar otro informe') + '</div></details></div>';
+  return '<div id="invBox">' + ET.html(invFull(), invNow(), invCopias(), invC().rend, fin().cuentas && fin().cuentas.rate && fin().cuentas.rate.v) + '<details class="card"' + (invStatus ? ' open' : '') + '><summary>Cartera de hoy y conexión</summary>' + invLive() + '<div class="btn-row">' + invFile('Cargar otro informe') + '</div></details></div>';
 }
 document.addEventListener('change', async e => {
   if (e.target.id !== 'invInforme' || !e.target.files[0]) return;

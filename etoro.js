@@ -22,14 +22,15 @@ const ET = (function () {
   };
   const f = { gr: 'm', who: new Set([0, 1]), div: true, cmp: false };
   const NC = 6; // meses a la vez en la comparativa
-  let I = null, B = [], sel = 0, end = 0, detail = false, compare = false, asset = null, cend = 0, cl = 0, cb = 0, today_ = null, live = {};
+  let I = null, B = [], sel = 0, end = 0, detail = false, compare = false, asset = null, cend = 0, cl = 0, cb = 0, today_ = null, live = {}, R = null, rate = 0, est = false, sign = '';
 
   // ev: [día desde el principio, inversor, 0 venta | 1 dividendo, céntimos €, céntimos $, activo]
   function build() {
     const m = new Map(), start = new Date(I.start + 'T00:00Z');
     for (let d = new Date(start); d <= new Date(I.end + 'T00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) {
       const k = GR[f.gr][1](d);
-      if (!m.has(k)) m.set(k, { k, l: GR[f.gr][2](d), s: GR[f.gr][3](d), g: [0, 0], ev: [] });
+      if (!m.has(k)) m.set(k, { k, l: GR[f.gr][2](d), s: GR[f.gr][3](d), g: [0, 0], p: [null, null], mine: null, a: iso(d), ev: [] });
+      m.get(k).z = iso(d);
     }
     I.ev.forEach(e => {
       if (e[2] === 1 && !f.div) return;
@@ -38,11 +39,36 @@ const ET = (function () {
       b.g[e[1]] += e[3] / 100; b.ev.push({ m: iso(d).slice(0, 7), w: e[1], eur: e[3] / 100, usd: e[4] / 100, n: I.names[e[5]] });
     });
     B = [...m.values()];
+    estimate();
+  }
+  // % de eToro entre dos fechas, encadenando los días
+  function gain(name, a, z) {
+    const list = R && R[name]; if (!list) return null;
+    let r = 1, n = 0;
+    list.forEach(x => { if (x[0] >= a && x[0] <= z) { r *= 1 + x[1]; n++; } });
+    return n ? (r - 1) * 100 : null;
+  }
+  // Ganado o perdido en cada periodo: el % del inversor por el dinero que usted tenía en su copia
+  function estimate() {
+    est = !!(rate && I.puesto && R && I.who.every(x => R[x] && R[x].length && I.puesto[x]));
+    if (!est) return;
+    B.forEach(b => {
+      let money = 0;
+      [0, 1].forEach(w => {
+        const adds = I.puesto[I.who[w]], start = adds[0][0], usd = adds.reduce((s, x) => s + (x[0] <= b.z ? x[1] : 0), 0);
+        const p = start <= b.z ? gain(I.who[w], b.a > start ? b.a : start, b.z) : null;
+        b.p[w] = p; b.g[w] = p == null ? 0 : p / 100 * usd * rate;
+        money += usd;
+      });
+      const own = gain(I.user, b.a > I.start ? b.a : I.start, b.z);
+      b.mine = own == null ? null : { p: own, eur: own / 100 * money * rate };
+    });
   }
   const who = () => [0, 1].filter(i => f.who.has(i));
-  const tot = (b, w) => (w == null ? who() : [w]).reduce((a, i) => a + b.g[i], 0);
+  const tot = (b, w) => w == null && est && b.mine && f.who.size === 2 ? b.mine.eur : (w == null ? who() : [w]).reduce((a, i) => a + b.g[i], 0);
   const before = (i, w) => B.slice(0, i).reduce((a, b) => a + tot(b, w), 0);
   const N = () => GR[f.gr][4];
+  const b0 = b => b.mine && f.who.size === 2;
   const win = () => { const from = Math.max(0, end - N() + 1); return { from, list: B.slice(from, end + 1) }; };
   function select(i) { sel = Math.max(0, Math.min(B.length - 1, i)); asset = null; if (sel > end) end = sel; else if (sel < end - N() + 1) end = Math.min(B.length - 1, sel + N() - 1); }
   function reset() {
@@ -66,7 +92,7 @@ const ET = (function () {
   function head() {
     const c = B[sel], t = tot(c), p = B[sel - 1], on = f.who.size < 2 || f.cmp || !f.div || f.gr !== 'm';
     return '<div class="et-head"><button class="chip" data-et="prev" ' + (sel ? '' : 'disabled') + '>‹</button><b>' + c.l + '</b><span><button class="chip" data-et="next" ' + (sel < B.length - 1 ? '' : 'disabled') + '>›</button> <button class="chip' + (on ? ' on' : '') + '" data-et="filters" aria-label="Filtros">' + FUNNEL + '</button></span></div>' +
-      '<div class="center"><div class="et-big ' + cls(t) + '">' + sg(t) + '</div><p class="note">' + (f.cmp && p ? sg(t - tot(p)) + ' frente a ' + p.l.toLowerCase() : 'cobrado en ventas y dividendos') + '</p></div>';
+      '<div class="center"><div class="et-big ' + cls(t) + '">' + sg(t) + '</div><p class="note">' + (f.cmp && p ? sg(t - tot(p)) + ' frente a ' + p.l.toLowerCase() : (est ? 'ganado o perdido (aprox.)' + (b0(c) ? ' · ' + sp(c.mine.p) + ' según eToro' : '') : 'cobrado en ventas y dividendos')) + '</p></div>';
   }
   function chart() {
     const { from, list } = win(), T = 40, H = 200, n = list.length, bw = 340 / n, k0 = sel - from, every = n > 15 ? 5 : 1, shown = k0 >= 0 && k0 < n;
@@ -83,7 +109,7 @@ const ET = (function () {
     out += list.map((b, k) => { const on = from + k === sel; if (!on && (k % every || (every > 1 && Math.abs(k - k0) < 3))) return ''; return '<text x="' + x(k) + '" y="' + (H + 15) + '" text-anchor="middle"' + (on ? ' class="on"' : '') + '>' + b.s + '</text>'; }).join('');
     if (shown) {
       const b = list[k0], t = tot(b), w = 80, bx = Math.max(0, Math.min(340 - w, x(k0) - w / 2)), by = Math.max(0, (t < -0.004 ? Z : Z - Math.max(5, hOf(b))) - 38);
-      out += '<g class="vtip"><rect x="' + bx + '" y="' + by + '" width="' + w + '" height="34" rx="7"/><text class="v ' + cls(t) + '" x="' + (bx + w / 2) + '" y="' + (by + 16) + '" text-anchor="middle">' + sg(t) + '</text><text x="' + (bx + w / 2) + '" y="' + (by + 28) + '" text-anchor="middle">' + (f.gr === 's' ? 'sem. ' + b.s : f.gr === 't' ? b.s : b.l) + '</text></g>';
+      out += '<g class="vtip"><rect x="' + bx + '" y="' + by + '" width="' + w + '" height="34" rx="7"/><text class="v ' + cls(t) + '" x="' + (bx + w / 2) + '" y="' + (by + 16) + '" text-anchor="middle">' + (b0(b) && est ? sp(b.mine.p) : est && f.who.size === 1 && b.p[who()[0]] != null ? sp(b.p[who()[0]]) : sg(t)) + '</text><text x="' + (bx + w / 2) + '" y="' + (by + 28) + '" text-anchor="middle">' + (f.gr === 's' ? 'sem. ' + b.s : f.gr === 't' ? b.s : b.l) + '</text></g>';
     }
     out += list.map((b, k) => '<rect class="hit" data-et="sel" data-i="' + (from + k) + '" x="' + k * bw + '" y="0" width="' + bw + '" height="' + (H + 22) + '"/>').join('');
     return '<div class="et-chart"><svg viewBox="0 0 340 ' + (H + 22) + '">' + out + '</svg></div>';
@@ -97,7 +123,7 @@ const ET = (function () {
   }
   function detailCard(fresh) {
     const c = B[sel], t = tot(c), a = before(sel), mx = Math.max(0.01, ...who().map(w => Math.abs(c.g[w])));
-    return '<section class="card et-in' + (fresh ? ' fresh' : '') + '" id="et-det"><h3>' + c.l + '</h3><p class="note">El total</p><div class="et-big small ' + cls(t) + '">' + moved(t) + '</div><p class="note">De ' + eu(a) + ' a <b>' + eu(a + t) + '</b> cobrados</p>' +
+    return '<section class="card et-in' + (fresh ? ' fresh' : '') + '" id="et-det"><h3>' + c.l + '</h3><p class="note">El total</p><div class="et-big small ' + cls(t) + '">' + moved(t) + '</div><p class="note">De ' + eu(a) + ' a <b>' + eu(a + t) + '</b> ' + (est ? 'acumulados' : 'cobrados') + '</p>' +
       who().map(w => { const x = c.g[w], p = before(sel, w); return '<div class="et-inv" data-et="asset" data-w="' + w + '"><div class="et-line"><span><i class="et-dot" style="background:' + COL[w] + '"></i>' + esc(I.who[w]) + ' <small class="note">' + (asset === w ? '▾' : '›') + '</small></span><b class="' + cls(x) + '">' + moved(x) + '</b></div><div class="et-bar"><i style="width:' + (Math.abs(x) / mx * 100) + '%;background:' + (x < 0 ? 'var(--danger)' : COL[w]) + '"></i></div><small class="note">De ' + eu(p) + ' a ' + eu(p + x) + '</small></div>' + (asset === w ? assets(w) : ''); }).join('') + '</section>';
   }
   function compareCard(fresh) {
@@ -115,27 +141,32 @@ const ET = (function () {
       out += labels(H + 16, cb);
       if (shown) {
         const b = list[k0], wd = 92, bx = Math.max(0, Math.min(340 - wd, x(k0) - wd / 2));
-        out += '<g class="vtip"><rect x="' + bx + '" y="2" width="' + wd + '" height="50" rx="8"/>' + [0, 1].map(w => '<circle cx="' + (bx + 13) + '" cy="' + (13 + w * 15) + '" r="4" style="fill:' + COL[w] + '"/><text class="v ' + cls(b.g[w]) + '" x="' + (bx + wd - 9) + '" y="' + (17.5 + w * 15) + '" text-anchor="end">' + sg(b.g[w]) + '</text>').join('') + '<text x="' + (bx + wd / 2) + '" y="46" text-anchor="middle">' + b.s + (f.gr === 'm' ? ' ' + b.k.slice(0, 4) : '') + '</text></g>';
+        out += '<g class="vtip"><rect x="' + bx + '" y="2" width="' + wd + '" height="50" rx="8"/>' + [0, 1].map(w => '<circle cx="' + (bx + 13) + '" cy="' + (13 + w * 15) + '" r="4" style="fill:' + COL[w] + '"/><text class="v ' + cls(b.g[w]) + '" x="' + (bx + wd - 9) + '" y="' + (17.5 + w * 15) + '" text-anchor="end">' + (est && b.p[w] != null ? sp(b.p[w]) : sg(b.g[w])) + '</text>').join('') + '<text x="' + (bx + wd / 2) + '" y="46" text-anchor="middle">' + b.s + (f.gr === 'm' ? ' ' + b.k.slice(0, 4) : '') + '</text></g>';
       }
       return '<div class="et-chart"><svg viewBox="0 0 340 ' + (H + 22) + '">' + out + hits('cbar', H + 22) + '</svg></div>';
     };
     const lines = () => {
       const h = 130, k0 = cl - from, y = v => h - 8 - (v - lo) / q * (h - 16);
       return '<div class="et-chart"><svg viewBox="0 0 340 ' + (h + 22) + '">' + col(k0, h) + [0, 1].map(w => '<path class="ln" pathLength="1" style="stroke:' + COL[w] + ';stroke-width:3;filter:drop-shadow(0 0 5px ' + COL[w] + ')" d="' + acc[w].map((v, k) => (k ? 'L' : 'M') + x(k) + ' ' + y(v)).join(' ') + '"/>').join('') + labels(h + 16, cl) + hits('cline', h + 22) + '</svg></div>' +
-        (k0 >= 0 && k0 < n ? '<p class="note center">' + list[k0].l + ' · cobrado hasta ahí ' + [0, 1].map(w => '<b style="color:' + COL[w] + '">' + eu(acc[w][k0]) + '</b>').join(' y ') + '</p>' : '');
+        (k0 >= 0 && k0 < n ? '<p class="note center">' + list[k0].l + (est ? ' · llevaban ' : ' · cobrado hasta ahí ') + [0, 1].map(w => '<b style="color:' + COL[w] + '">' + eu(acc[w][k0]) + '</b>').join(' y ') + '</p>' : '');
     };
     const total = w => B.reduce((a, b) => a + b.g[w], 0), ups = w => B.filter(b => b.g[w] > 0.004).length, downs = w => B.filter(b => b.g[w] < -0.004).length;
     const row = (t, fn, fmt) => '<div class="et-cmp"><span>' + t + '</span>' + [0, 1].map(w => '<b class="' + (fmt ? cls(fn(w)) : '') + '">' + (fmt ? fmt(fn(w)) : fn(w)) + '</b>').join('') + '</div>';
     const first = total(0) >= total(1) ? 0 : 1;
     return '<section class="card et-in' + (fresh ? ' fresh' : '') + '" id="et-cmp"><h3>Comparativa</h3><div class="et-cmp head"><span></span>' + [0, 1].map(w => '<b><i class="et-dot" style="background:' + COL[w] + '"></i>' + esc(I.who[w]) + '</b>').join('') + '</div>' +
-      row('Cobrado desde el principio', total, sg) + (live[I.who[0]] && live[I.who[1]] ? row('Gana o pierde hoy', w => live[I.who[w]].eur, sg) + row('En %', w => live[I.who[w]].pct, sp) : '') + row('Veces que sube', ups) + row('Veces que baja', downs) + '<p class="note center">Ha cobrado más <b>' + esc(I.who[first]) + '</b> por ' + eu(Math.abs(total(0) - total(1))) + '</p>' +
+      row(est ? 'Desde el principio' : 'Cobrado desde el principio', total, sg) + (live[I.who[0]] && live[I.who[1]] ? row('Gana o pierde hoy', w => live[I.who[w]].eur, sg) + row('En %', w => live[I.who[w]].pct, sp) : '') + row('Veces que sube', ups) + row('Veces que baja', downs) + '<p class="note center">' + (est ? 'Va ganando' : 'Ha cobrado más') + ' <b>' + esc(I.who[first]) + '</b> por ' + eu(Math.abs(total(0) - total(1))) + '</p>' +
       '<div class="et-head"><button class="chip" data-et="cprev" ' + (cend > NC - 1 ? '' : 'disabled') + '>‹</button><b>' + list[0].s + ' – ' + list[n - 1].l + '</b><button class="chip" data-et="cnext" ' + (cend < B.length - 1 ? '' : 'disabled') + '>›</button></div>' +
       '<p class="note">Cada periodo, uno al lado del otro</p>' + bars() + '<p class="note">Cómo van sumando</p>' + lines() + '</section>';
   }
   function tile(w) {
+    if (est) {
+      const b = B[sel], p = b.p[w];
+      if (p == null) return '<b>—</b><small class="note">aún no le copiaba</small>';
+      return '<b class="' + cls(b.g[w]) + '">' + sg(b.g[w]) + '</b><em class="et-pct ' + cls(p) + '">' + sp(p) + '</em><small class="note">' + b.l.toLowerCase() + '</small>';
+    }
     const x = live[I.who[w]];
     if (!x) return '<b class="' + cls(B[sel].g[w]) + '">' + sg(B[sel].g[w]) + '</b><small class="note">cobrado</small>';
-    return '<b class="' + cls(x.eur) + '">' + sg(x.eur) + '</b><em class="et-pct ' + cls(x.pct) + '">' + sp(x.pct) + '</em><small class="note">su copia, hoy</small>';
+    return '<b class="' + cls(x.eur) + '">' + sg(x.eur) + '</b><em class="et-pct ' + cls(x.pct) + '">' + sp(x.pct) + '</em><small class="note">en total, hoy</small>';
   }
   function body(open) {
     const { from, list } = win();
@@ -189,9 +220,12 @@ const ET = (function () {
     draw();
   });
   return {
-    html(informe, valueNow, copias) {
+    html(informe, valueNow, copias, rend, eurPerUsd) {
       today_ = valueNow == null ? null : valueNow;
       live = copias || {};
+      R = rend || null; rate = eurPerUsd || 0;
+      const s = R ? Object.keys(R).map(k => k + R[k].length + (R[k][R[k].length - 1] || [])[0]).join() + rate : '';
+      if (s !== sign) { sign = s; if (I === informe) { build(); select(sel); } }
       if (I !== informe) { I = informe; detail = compare = false; reset(); }
       return body();
     }

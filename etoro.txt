@@ -25,6 +25,12 @@ function doPost(e) {
     if (/^\d{4}-\d\d-\d\d$/.test(p.desde || '')) {
       try { d.ventas = ventas(p.desde); } catch (e) { d.ventasError = String((e && e.message) || e); }
     }
+    if (p.rend && p.rend.length) {
+      d.rend = {};
+      p.rend.slice(0, 6).forEach(function (quien) {
+        try { d.rend[quien] = rentabilidad(quien); } catch (e) { d.rendError = quien + ': ' + String((e && e.message) || e); }
+      });
+    }
     return salida(d);
   } catch (err) {
     return salida({ error: String((err && err.message) || err) });
@@ -172,6 +178,12 @@ function ventas(desde) {
   }
   out.forEach(function (v) { v.activo = nombres[v.activo] || 'Activo ' + v.activo; });
   return out;
+}
+
+// Rentabilidad de cada día, en tanto por uno (0,01 = 1 %)
+function rentabilidad(quien) {
+  var j = pedir('v2/portfolios/' + encodeURIComponent(quien) + '/gain/daily?count=1000');
+  return (campo(j, ['gains']) || []).map(function (g) { return [String(campo(g, ['date'])).slice(0, 10), Number(campo(g, ['gain'])) || 0]; });
 }
 
 function salida(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
