@@ -1,5 +1,5 @@
 // Primero la red (para recibir novedades); sin conexión, la copia guardada.
-const CACHE = 'alfred-67';
+const CACHE = 'alfred-68';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
