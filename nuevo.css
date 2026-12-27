@@ -86,3 +86,7 @@ button.pt { cursor: pointer; }
 .inv-row { position: relative; }
 .inv-row::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: var(--w); border-radius: 2px; background: var(--teal); box-shadow: 0 0 8px var(--teal); animation: ct-wid2 1.2s ease-out backwards; }
 @keyframes ct-wid2 { from { width: 0; } }
+
+/* Al volver a pintar la misma pantalla, nada se mueve salvo lo recién completado */
+.quiet .an-ic.on:not(.just), .quiet .an.win:not(.just) .an-ring svg, .quiet .hab.done .badge, .quiet .row.is-done .check, .quiet .ct-curve .ln, .quiet .inv .ln, .quiet #ctDet > .card, .quiet .ct-flow i, .quiet .ct-road u, .quiet .ct-road b, .quiet .ct-jar i, .quiet .inv-row::after { animation: none; }
+.quiet .ct-jar i::before { animation: ct-wave 1.8s linear infinite; }

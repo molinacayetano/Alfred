@@ -25,7 +25,7 @@
       const d = addDays(date, -i), on = hDone(h, d), part = !on && h.type === 'number' && Number(hVal(h, d)) > 0;
       const cls = 'pt' + (i ? '' : ' hoy') + (on ? ' on' : part ? ' half' : '') + (habitActive(h, d) ? '' : ' no');
       out += habitActive(h, d) && d <= today()
-        ? '<button class="' + cls + '" data-act="' + (h.type === 'number' ? 'cellHabit' : 'toggleHabit') + '"' + ids(h, d) + ' aria-label="' + esc(h.name) + ', ' + fmtShort(d) + '"><i></i></button>'
+        ? '<button class="' + cls + '" data-act="toggleHabit"' + ids(h, d) + ' aria-label="' + esc(h.name) + ', ' + fmtShort(d) + '"><i></i></button>'
         : '<span class="' + cls + '"><i></i></span>';
     }
     return out;
@@ -162,8 +162,8 @@
   function growRings() {
     $$('.an-ring .v').forEach(c => {
       const k = c.dataset.k, to = c.dataset.on, from = arcs[k] == null ? 0 : arcs[k];
-      c.style.strokeDasharray = from + ' ' + L; c.style.opacity = Number(from) ? 1 : 0;
-      c.getBoundingClientRect(); c.style.strokeDasharray = to + ' ' + L; c.style.opacity = Number(to) ? 1 : 0;
+      c.style.transition = 'none'; c.style.strokeDasharray = from + ' ' + L; c.style.opacity = Number(from) ? 1 : 0;
+      c.getBoundingClientRect(); c.style.transition = ''; c.style.strokeDasharray = to + ' ' + L; c.style.opacity = Number(to) ? 1 : 0;
       arcs[k] = to;
     });
   }
@@ -177,9 +177,36 @@
     });
   }
   let inHub = false;
+  /* Marcar pone la meta sola. Solo se pregunta al tocar la cantidad escrita. */
+  ACTIONS.habitSet = ACTIONS.cellHabit;
+  ACTIONS.cellHabit = el => ACTIONS.toggleHabit(el);
+  /* Solo hay animación cuando un hábito se completa */
+  let just = null, lastKey = '';
+  for (const act of ['toggleHabit', 'habitStep', 'habitSet']) {
+    const orig = ACTIONS[act];
+    ACTIONS[act] = (el, e) => {
+      const h = habitById(el.dataset.id), d = el.dataset.date, was = hDone(h, d);
+      just = { id: h.id, date: d, on: () => !was && hDone(h, d) };
+      orig(el, e); just = null;
+    };
+  }
+  function calm() {
+    const view = document.getElementById('view');
+    const key = location.hash + '|' + (typeof finSec !== 'undefined' ? finSec + finMode + finTab : '');
+    const same = key === lastKey; lastKey = key;
+    view.classList.toggle('quiet', same);
+    if (!same) return;
+    view.classList.remove('play');
+    if (!just || !just.on()) return;
+    $$('[data-act="toggleHabit"][data-id="' + just.id + '"][data-date="' + just.date + '"]', view).forEach(b => {
+      b.classList.add('just');
+      const box = b.closest('.an'); if (box && box.classList.contains('win')) box.classList.add('just');
+    });
+  }
+
   const base = render;
   render = function () {
-    base(); layWallet(); growRings();
+    base(); calm(); layWallet(); growRings();
     const hub = !!$('.ct-wallet');
     if (hub && !inHub) $$('.wc b').forEach(countUp);
     inHub = hub;
