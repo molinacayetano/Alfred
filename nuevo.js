@@ -106,7 +106,7 @@
       (t.pend ? line('Sin organizar', money(t.pend)) : '') + (t.outside ? line('Fuera de Trade Republic', '−' + money(t.outside)) : '') +
       '<div class="btn-row"><button class="btn" data-act="finSec" data-s="tr">Abrir Trade Republic ›</button></div></section>';
   }
-  const detail = key => front === 0 ? salDetail(key) : front === 1 ? loanDetail() : trDetail(key);
+  const detail = key => front === 0 ? salDetail(key) : front === 1 ? loanDetail() : front === 2 ? trDetail(key) : invDetail();
 
   /* Gráfica de abajo: gasto del día a día acumulado, se recorre con el dedo */
   function curveData(key) {
@@ -142,14 +142,15 @@
     const cards = [
       ['💶 Santander · debería haber', money(santanderNow(key)), week ? 'Esta semana quedan ' + money(week.left) : monthLabel(key), 'linear-gradient(135deg,#2c4db5,#6d93f5)'],
       ['🚗 Préstamo pendiente', l.left == null ? '—' : money(l.left), l.payment ? 'Cuota ' + money(l.payment) : '', 'linear-gradient(135deg,#6a2a9e,#c15fbd)'],
-      ['🏦 Trade Republic', t ? money(t.total) : '—', 'En sus huchas', 'linear-gradient(135deg,#0a5e50,#27b392)']
+      ['🏦 Trade Republic', t ? money(t.total) : '—', 'En sus huchas', 'linear-gradient(135deg,#0a5e50,#27b392)'],
+      ['📈 Inversión y jubilación', invC().data ? invMoney(invC().data.total) : '—', invC().data ? 'eToro' : 'Conectar eToro', 'linear-gradient(135deg,#8a4b12,#e3a13b)']
     ];
     return '<div class="ct-wallet">' + cards.map((c, i) => '<button class="wc" data-act="cartera" data-i="' + i + '" style="background:' + c[3] + '"><small>' + c[0] + '</small><b>' + c[1] + '</b><small>' + c[2] + '</small><em></em></button>').join('') + '</div>' +
       '<div id="ctDet">' + detail(key) + '</div>' + curveCard(key);
   };
   function layWallet() {
     const els = $$('.ct-wallet .wc'); if (!els.length) return;
-    [0, 1, 2].filter(i => i !== front).concat(front).forEach((i, k) => { els[i].style.top = k * 56 + 'px'; els[i].style.zIndex = k + 1; els[i].style.transform = 'scale(' + (1 - (2 - k) * .05) + ')'; els[i].classList.toggle('front', k === 2); });
+    [0, 1, 2, 3].filter(i => i !== front).concat(front).forEach((i, k) => { els[i].style.top = k * 50 + 'px'; els[i].style.zIndex = k + 1; els[i].style.transform = 'scale(' + (1 - (3 - k) * .04) + ')'; els[i].classList.toggle('front', k === 3); });
   }
   Object.assign(ACTIONS, {
     cartera(el) { front = Number(el.dataset.i); layWallet(); $('#ctDet').innerHTML = detail(selKey()); },

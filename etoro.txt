@@ -1,0 +1,124 @@
+// Alfred - eToro (solo lectura). Las claves de eToro NO van escritas aquí:
+// Configuración del proyecto (rueda) > Propiedades de la secuencia de comandos:
+//   ETORO_API_KEY  = clave pública (Public API Key)
+//   ETORO_USER_KEY = su clave de usuario (User Key)
+// Después ejecute una vez la función "instalar" y publique como aplicación web.
+var CLAVE = '__CLAVE__';
+var BASE = 'https://public-api.etoro.com/api/';
+
+function instalar() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('diario').timeBased().everyDays(1).atHour(23).create();
+  var d = diario();
+  Logger.log('Conectado. Valor de la cartera en dólares: ' + d.total + ' (' + d.lista.length + ' inversiones)');
+}
+
+function diario() { var d = leerCartera(); apuntar(d); return d; }
+
+function doPost(e) {
+  try {
+    var p = JSON.parse(e.postData.contents);
+    if (p.clave !== CLAVE) return salida({ error: 'Clave incorrecta' });
+    var d = diario();
+    d.hist = historial();
+    return salida(d);
+  } catch (err) {
+    return salida({ error: String((err && err.message) || err) });
+  }
+}
+
+function pedir(ruta) {
+  var props = PropertiesService.getScriptProperties();
+  var api = props.getProperty('ETORO_API_KEY'), user = props.getProperty('ETORO_USER_KEY');
+  if (!api || !user) throw new Error('Faltan las claves de eToro en las propiedades del proyecto');
+  var r = UrlFetchApp.fetch(BASE + ruta, {
+    method: 'get', muteHttpExceptions: true,
+    headers: { 'x-api-key': api.trim(), 'x-user-key': user.trim(), 'x-request-id': Utilities.getUuid() }
+  });
+  if (r.getResponseCode() >= 300) throw new Error('eToro respondió ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 150));
+  return JSON.parse(r.getContentText());
+}
+
+// Busca un campo sin mirar mayúsculas
+function campo(o, nombres) {
+  if (!o) return undefined;
+  var claves = Object.keys(o);
+  for (var i = 0; i < nombres.length; i++)
+    for (var j = 0; j < claves.length; j++)
+      if (claves[j].toLowerCase() === nombres[i].toLowerCase()) return o[claves[j]];
+}
+function n(o, nombres) { return Number(campo(o, nombres)) || 0; }
+function lista(o, nombres) { return campo(o, nombres) || []; }
+function red(x) { return Math.round(x * 100) / 100; }
+function ganancia(pos) { var u = campo(pos, ['unrealizedPnL']); return u && typeof u === 'object' ? n(u, ['pnL']) : Number(u) || 0; }
+
+function leerCartera() {
+  var j = pedir('v1/trading/info/real/pnl');
+  var c = campo(j, ['clientPortfolio', 'portfolio']) || j;
+  if (campo(c, ['credit', 'credits']) === undefined && campo(c, ['positions']) === undefined)
+    throw new Error('eToro ha contestado con un formato desconocido. Campos: ' + Object.keys(c).join(', '));
+
+  var activos = {}, copias = [], invertido = 0, pnl = 0, apartado = 0;
+  lista(c, ['positions']).forEach(function (p) {
+    var id = campo(p, ['instrumentID']);
+    var a = activos[id] || (activos[id] = { id: id, inv: 0, gan: 0 });
+    a.inv += n(p, ['amount']); a.gan += ganancia(p);
+  });
+  lista(c, ['mirrors']).forEach(function (m) {
+    var inv = n(m, ['availableAmount']) - n(m, ['closedPositionsNetProfit']), gan = n(m, ['closedPositionsNetProfit']);
+    lista(m, ['positions']).forEach(function (p) { inv += n(p, ['amount']); gan += ganancia(p); });
+    copias.push({ nombre: 'Copia de ' + (campo(m, ['parentUsername']) || 'un inversor'), inv: inv, gan: gan });
+  });
+  var manuales = lista(c, ['ordersForOpen']).filter(function (o) { return !n(o, ['mirrorID']); });
+  manuales.forEach(function (o) { apartado += n(o, ['amount']); invertido += n(o, ['totalExternalCosts']); });
+  lista(c, ['orders']).forEach(function (o) { apartado += n(o, ['amount']); });
+  var libre = n(c, ['credit', 'credits']) - apartado;
+  invertido += apartado;
+
+  var ids = Object.keys(activos), nombres = nombresDe(ids);
+  var filas = ids.map(function (id) { return { nombre: nombres[id] || 'Activo ' + id, inv: activos[id].inv, gan: activos[id].gan }; }).concat(copias);
+  filas.forEach(function (f) { invertido += f.inv; pnl += f.gan; });
+  return {
+    fecha: Utilities.formatDate(new Date(), 'Europe/Madrid', 'yyyy-MM-dd'),
+    total: red(libre + invertido + pnl), libre: red(libre), invertido: red(invertido), ganancia: red(pnl),
+    lista: filas.map(function (f) { return { nombre: f.nombre, valor: red(f.inv + f.gan), ganancia: red(f.gan) }; })
+      .sort(function (a, b) { return b.valor - a.valor; })
+  };
+}
+
+// Si eToro no da los nombres, la cartera se ve igual con el número de cada activo
+function nombresDe(ids) {
+  var out = {};
+  if (!ids.length) return out;
+  ['v2/market-data/instruments?instrumentsIds=', 'v1/market-data/instruments?instrumentIds='].some(function (ruta) {
+    try {
+      var j = pedir(ruta + ids.join(','));
+      var items = Array.isArray(j) ? j : campo(j, ['instrumentDisplayDatas', 'instruments', 'items', 'data']) || [];
+      items.forEach(function (x) {
+        var id = campo(x, ['instrumentID']);
+        var nombre = campo(x, ['instrumentDisplayName', 'displayName', 'symbolFull', 'internalSymbolFull', 'symbol']);
+        if (nombre && ids.indexOf(String(id)) >= 0) out[id] = nombre;
+      });
+    } catch (e) { Logger.log(e); }
+    return Object.keys(out).length > 0;
+  });
+  return out;
+}
+
+// Un valor por día. Se guarda por meses dentro del propio programa.
+function apuntar(d) {
+  var props = PropertiesService.getScriptProperties(), k = 'h_' + d.fecha.slice(0, 7);
+  var mes = JSON.parse(props.getProperty(k) || '{}');
+  mes[d.fecha] = [d.total, d.ganancia];
+  props.setProperty(k, JSON.stringify(mes));
+}
+function historial() {
+  var todo = PropertiesService.getScriptProperties().getProperties(), out = [];
+  Object.keys(todo).filter(function (k) { return k.indexOf('h_') === 0; }).sort().forEach(function (k) {
+    var mes = JSON.parse(todo[k]);
+    Object.keys(mes).sort().forEach(function (f) { out.push([f, mes[f][0], mes[f][1]]); });
+  });
+  return out.slice(-730);
+}
+
+function salida(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }

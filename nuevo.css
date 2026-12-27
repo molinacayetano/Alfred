@@ -38,7 +38,7 @@ button.pt { cursor: pointer; }
 .an-more > small { color: var(--muted); display: block; margin-bottom: 6px; }
 
 /* ===== Finanzas: cartera 3D ===== */
-.ct-wallet { position: relative; height: 282px; margin-bottom: 12px; max-width: 620px; perspective: 900px; }
+.ct-wallet { position: relative; height: 322px; margin-bottom: 12px; max-width: 620px; perspective: 900px; }
 .ct-wallet .wc { position: absolute; left: 0; right: 0; height: 168px; border: 0; border-radius: 24px; padding: 17px 18px; text-align: left; color: #fff; font: inherit; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 -8px 26px rgba(0,0,0,.45); cursor: pointer; overflow: hidden; transition: top .6s cubic-bezier(.3,1.4,.5,1), transform .6s cubic-bezier(.3,1.4,.5,1); }
 .wc small { font-size: 13px; opacity: .9; }
 .wc b { font-size: 38px; letter-spacing: -1px; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -80,3 +80,9 @@ button.pt { cursor: pointer; }
 .gcurve circle { fill: var(--text); }
 .gcurve .pulse { fill: var(--accent); transform-box: fill-box; transform-origin: center; animation: ct-pulse 1.6s ease-out infinite; }
 @keyframes ct-pulse { from { transform: scale(1); opacity: .8; } to { transform: scale(3.2); opacity: 0; } }
+
+/* ===== Inversión ===== */
+.gcurve.inv .ln { stroke: var(--teal); }
+.inv-row { position: relative; }
+.inv-row::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: var(--w); border-radius: 2px; background: var(--teal); box-shadow: 0 0 8px var(--teal); animation: ct-wid2 1.2s ease-out backwards; }
+@keyframes ct-wid2 { from { width: 0; } }

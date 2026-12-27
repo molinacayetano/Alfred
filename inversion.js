@@ -1,0 +1,63 @@
+'use strict';
+/* 27-12-2026: Inversión y jubilación (eToro, solo lectura). Un programa de Google lee la cartera cada día;
+   las claves de eToro viven allí, nunca en Alfred. */
+const invC = () => { const f = fin(); f.inv = f.inv || {}; return f.inv; };
+let invStatus = '', invBusy = false, invScript = '';
+function invKey() { const c = invC(); if (!c.key) { c.key = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join(''); save(); } return c.key; }
+const invEur = v => { const r = fin().cuentas && fin().cuentas.rate; return r && r.v ? r2(v * r.v) : null; };
+const invMoney = v => (invEur(v) == null ? num(v) + ' $' : money(invEur(v)));
+
+async function invSync() {
+  const c = invC(); if (!c.url || invBusy) return;
+  invBusy = true; invStatus = 'Leyendo eToro…'; invDraw();
+  try {
+    if (typeof cuRate === 'function') await cuRate();
+    const res = await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ clave: c.key }) });
+    if (!res.ok) throw new Error('error ' + res.status);
+    const j = await res.json();
+    if (j.error) throw new Error(j.error);
+    invC().data = j; invC().checked = today(); save(); invStatus = '';
+  } catch (e) { invStatus = 'No he podido leer eToro: ' + e.message; }
+  invBusy = false; invDraw();
+}
+function invDraw() { const el = document.getElementById('invBox'); if (el) el.outerHTML = invDetail(); }
+
+function invCurve(hist) {
+  if (!hist || hist.length < 2) return '<p class="note">La gráfica aparecerá cuando haya dos días guardados.</p>';
+  const v = hist.map(h => h[1]), mx = Math.max(...v), mn = Math.min(...v), sp = mx - mn || 1;
+  const d = v.map((x, i) => (i ? 'L' : 'M') + (4 + i * 332 / (v.length - 1)).toFixed(1) + ' ' + (92 - (x - mn) / sp * 80).toFixed(1)).join(' ');
+  return '<div class="gcurve inv"><svg viewBox="0 0 340 100"><path d="' + d + ' L336 98 L4 98Z" fill="var(--teal)" opacity=".18"/><path class="ln" pathLength="1" d="' + d + '"/></svg></div>' +
+    '<p class="note">Desde ' + fmtShortY(hist[0][0]) + '. Toque «Actualizar» para traer el último valor.</p>';
+}
+function invDetail() {
+  const c = invC(), d = c.data;
+  const status = invStatus ? '<p class="note' + (invBusy ? '' : ' warn-note') + '">' + esc(invStatus) + '</p>' : '';
+  if (!c.url) return '<section class="card" id="invBox"><h3>Conectar eToro</h3><p class="note">Una vez, en el ordenador. Alfred solo podrá mirar, nunca comprar ni retirar.</p>' +
+    '<button class="btn small" data-act="invCopy">1. Copiar el programa</button>' +
+    '<p class="note">2. Péguelo en un proyecto nuevo de script.google.com, ponga sus claves allí y publíquelo como aplicación web. 3. Pegue aquí la dirección.</p>' +
+    '<form class="spend-form" data-form="invUrl"><input class="input" name="url" placeholder="https://script.google.com/…/exec" autocomplete="off" required><button class="btn">Conectar</button></form></section>';
+  const btns = '<div class="btn-row"><button class="btn small" data-act="invSync">Actualizar</button><button class="btn small ghost" data-act="invCopy">Copiar programa</button><button class="btn small ghost" data-act="invOff">Desconectar</button></div>';
+  if (!d) return '<section class="card" id="invBox"><h3>eToro</h3>' + (status || '<p class="note">Sin datos todavía.</p>') + btns + '</section>';
+  const tot = d.lista.reduce((a, x) => a + Math.max(0, x.valor), 0) || 1;
+  const signed2 = v => (v >= 0 ? '+' : '−') + invMoney(Math.abs(v));
+  return '<section class="card" id="invBox"><h3>Inversión y jubilación <span class="count">' + fmtShortY(d.fecha) + '</span></h3>' +
+    '<div class="ct-big">' + invMoney(d.total) + '</div><p class="note">Ganancia abierta <b class="' + (d.ganancia < 0 ? 'neg' : 'pos') + '">' + signed2(d.ganancia) + '</b> · sin invertir ' + invMoney(d.libre) + '</p>' +
+    status + invCurve(d.hist) +
+    d.lista.map(x => '<div class="row inv-row" style="--w:' + Math.max(0, x.valor / tot * 100).toFixed(1) + '%"><span class="label">' + esc(x.nombre) + '<small class="sub ' + (x.ganancia < 0 ? 'neg' : 'pos') + '">' + signed2(x.ganancia) + '</small></span><span class="meta">' + invMoney(x.valor) + '</span></div>').join('') +
+    (invEur(1) != null ? '<p class="note">eToro da dólares (' + num(d.total) + ' $). Convertido con el cambio del Banco Central Europeo.</p>' : '') + btns + '</section>';
+}
+FORMS.invUrl = fd => {
+  const url = String(fd.get('url')).trim();
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) { toast('Esa dirección no es: debe acabar en /exec'); return; }
+  invKey(); invC().url = url; save(); invSync();
+};
+Object.assign(ACTIONS, {
+  invSync() { invSync(); },
+  invCopy() {
+    if (!invScript) { toast('Aún estoy cargando el programa, pulse otra vez'); return; }
+    navigator.clipboard.writeText(invScript.replace('__CLAVE__', invKey())).then(() => toast('Programa copiado'), () => toast('No he podido copiarlo'));
+  },
+  invOff() { if (confirm('¿Desconectar eToro de Alfred?')) { delete fin().inv; save(); render(); } }
+});
+fetch('etoro.txt').then(r => r.text()).then(t => { invScript = t; }).catch(() => {});
+if (invC().url && invC().checked !== today()) setTimeout(invSync, 4000);
