@@ -71,6 +71,11 @@
   const line = (a, b, attrs) => '<div class="row"' + (attrs || '') + '><span class="label">' + a + '</span><span class="meta">' + b + '</span></div>';
   const fold = (id, c, name, total, inner) => '<details class="grupo ct-fold" data-g="' + id + '"' + (openGroups.has(id) ? ' open' : '') + '><summary><span><i style="--c:' + c + '"></i>' + name + '</span><span class="meta">' + money(total) + '</span></summary>' + (inner || '<div class="empty">Nada.</div>') + '</details>';
 
+  function casaRows(m) {
+    if (!(m.casa || []).length) return '';
+    const budget = sum(m.alloc.filter(a => /ayuda a casa/i.test(a.name)), a => a.amount), spent = sum(m.casa, c => c.amount);
+    return line('Ayuda a casa puesta en compras', money(spent)) + line('<b>Bizum que falta a casa</b>', '<b class="pos">' + money(Math.max(0, r2(budget - spent))) + '</b>');
+  }
   function salDetail(key) {
     const m = fin().months[key], t = totals(m);
     const expRow = e => '<div class="row" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '"><span class="label">' + esc(e.name) + '</span><span class="meta">' + money(e.amount) + '</span></div>';
@@ -90,7 +95,8 @@
       blocks.map(b => b.html).join('') + (Math.abs(adj) >= 0.01 ? line('Ajustes y lo que arrastra', money(adj)) : '') +
       '<div class="row ct-rest"><span class="label"><b><i style="--c:var(--ok)"></i>Queda disponible</b></span><span class="meta ' + (t.rest < 0 ? 'neg' : '') + '"><b>' + money(t.rest) + '</b></span></div>' +
       (week ? '<p class="note">Esta semana quedan <b class="' + (week.left < 0 ? 'neg' : 'pos') + '">' + money(week.left) + '</b></p>' : '') +
-      '<div class="btn-row"><button class="btn" data-act="finSec" data-s="sal">Abrir salario y gastos ›</button><button class="btn ghost" data-act="santInfo" data-key="' + key + '">Ver desglose Santander</button></div></section>';
+      casaRows(m) +
+      '<div class="btn-row"><label class="btn ghost" style="cursor:pointer">🧾 Revisar con el banco<input type="file" class="aud-file" accept=".pdf,.csv,.xlsx,text/csv,application/pdf" hidden></label><button class="btn" data-act="finSec" data-s="sal">Abrir salario y gastos ›</button><button class="btn ghost" data-act="santInfo" data-key="' + key + '">Ver desglose Santander</button></div></section>';
   }
   function loanDetail() {
     const l = fin().loan, paid = l.initial > 0 && l.left != null ? (l.initial - l.left) / l.initial * 100 : null;
