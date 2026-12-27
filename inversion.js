@@ -52,12 +52,21 @@ function invFull() {
 }
 function invDraw() { const el = document.getElementById('invBox'); if (el) el.outerHTML = invDetail(); }
 const invNow = () => { const d = invC().data; return d ? invEur(d.total) : null; };
+/* Cuánto gana o pierde cada copia hoy, según eToro */
+function invCopias() {
+  const d = invC().data, out = {};
+  ((d && d.lista) || []).forEach(x => {
+    const quien = /^Copia de (.+)$/.exec(x.nombre), puesto = x.valor - x.ganancia;
+    if (quien && puesto > 0 && invEur(x.ganancia) != null) out[quien[1]] = { eur: invEur(x.ganancia), pct: x.ganancia / puesto * 100 };
+  });
+  return out;
+}
 const invFile = label => '<label class="btn small ghost" style="cursor:pointer">' + label + '<input type="file" id="invInforme" accept=".pdf,.json,application/pdf,application/json" hidden></label>';
 /* La pantalla con el informe; debajo, la conexión diaria */
 function invDetail() {
   const inf = invC().informe;
   if (!inf) return '<div id="invBox"><section class="card"><h3>Su informe de eToro</h3><p class="note">Cargue una vez el extracto de eToro en <b>PDF</b> (en español) y verá sus gráficas. Se lee en este aparato.</p><div class="btn-row">' + invFile('Cargar mi informe') + '</div></section>' + invLive() + '</div>';
-  return '<div id="invBox">' + ET.html(invFull(), invNow()) + '<details class="card"' + (invStatus ? ' open' : '') + '><summary>Cartera de hoy y conexión</summary>' + invLive() + '<div class="btn-row">' + invFile('Cargar otro informe') + '</div></details></div>';
+  return '<div id="invBox">' + ET.html(invFull(), invNow(), invCopias()) + '<details class="card"' + (invStatus ? ' open' : '') + '><summary>Cartera de hoy y conexión</summary>' + invLive() + '<div class="btn-row">' + invFile('Cargar otro informe') + '</div></details></div>';
 }
 document.addEventListener('change', async e => {
   if (e.target.id !== 'invInforme' || !e.target.files[0]) return;
@@ -89,9 +98,9 @@ function invLive() {
   const tot = d.lista.reduce((a, x) => a + Math.max(0, x.valor), 0) || 1;
   const signed2 = v => (v >= 0 ? '+' : '−') + invMoney(Math.abs(v));
   return '<section class="card"><h3>Inversión y jubilación <span class="count">' + fmtShortY(d.fecha) + '</span></h3>' +
-    '<div class="ct-big">' + invMoney(d.total) + '</div><p class="note">Ganancia abierta <b class="' + (d.ganancia < 0 ? 'neg' : 'pos') + '">' + signed2(d.ganancia) + '</b> · sin invertir ' + invMoney(d.libre) + '</p>' +
+    '<div class="ct-big">' + invMoney(d.total) + '</div><p class="note">Gana o pierde <b class="' + (d.ganancia < 0 ? 'neg' : 'pos') + '">' + signed2(d.ganancia) + '</b> · sin invertir ' + invMoney(d.libre) + '</p>' +
     status + invCurve(d.hist) +
-    d.lista.map(x => '<div class="row inv-row" style="--w:' + Math.max(0, x.valor / tot * 100).toFixed(1) + '%"><span class="label">' + esc(x.nombre) + '<small class="sub ' + (x.ganancia < 0 ? 'neg' : 'pos') + '">' + signed2(x.ganancia) + '</small></span><span class="meta">' + invMoney(x.valor) + '</span></div>').join('') +
+    d.lista.map(x => '<div class="row inv-row" style="--w:' + Math.max(0, x.valor / tot * 100).toFixed(1) + '%"><span class="label">' + esc(x.nombre) + '<small class="sub ' + (x.ganancia < 0 ? 'neg' : 'pos') + '">' + signed2(x.ganancia) + (x.valor - x.ganancia > 0 ? ' · ' + (x.ganancia < 0 ? '−' : '+') + num(r2(Math.abs(x.ganancia) / (x.valor - x.ganancia) * 100)) + ' %' : '') + '</small></span><span class="meta">' + invMoney(x.valor) + '</span></div>').join('') +
     (invEur(1) != null ? '<p class="note">eToro da dólares (' + num(d.total) + ' $). Convertido con el cambio del Banco Central Europeo.</p>' : '') + btns + '</section>';
 }
 FORMS.invUrl = fd => {

@@ -22,7 +22,7 @@ const ET = (function () {
   };
   const f = { gr: 'm', who: new Set([0, 1]), div: true, cmp: false };
   const NC = 6; // meses a la vez en la comparativa
-  let I = null, B = [], sel = 0, end = 0, detail = false, compare = false, asset = null, cend = 0, cl = 0, cb = 0, today_ = null;
+  let I = null, B = [], sel = 0, end = 0, detail = false, compare = false, asset = null, cend = 0, cl = 0, cb = 0, today_ = null, live = {};
 
   // ev: [día desde el principio, inversor, 0 venta | 1 dividendo, céntimos €, céntimos $, activo]
   function build() {
@@ -44,13 +44,6 @@ const ET = (function () {
   const before = (i, w) => B.slice(0, i).reduce((a, b) => a + tot(b, w), 0);
   const N = () => GR[f.gr][4];
   const win = () => { const from = Math.max(0, end - N() + 1); return { from, list: B.slice(from, end + 1) }; };
-  // % como eToro: lo ganado en el mes entre el dinero que había (más lo metido), y los meses se encadenan
-  function pct(b, ws) {
-    const by = new Map();
-    b.ev.filter(e => ws.includes(e.w)).forEach(e => by.set(e.m, (by.get(e.m) || 0) + e.usd));
-    let r = 1; by.forEach((g, m) => { const c = I.cap[m]; if (c > 0) r *= 1 + g / c; });
-    return (r - 1) * 100;
-  }
   function select(i) { sel = Math.max(0, Math.min(B.length - 1, i)); asset = null; if (sel > end) end = sel; else if (sel < end - N() + 1) end = Math.min(B.length - 1, sel + N() - 1); }
   function reset() {
     build(); end = B.length - 1;
@@ -73,7 +66,7 @@ const ET = (function () {
   function head() {
     const c = B[sel], t = tot(c), p = B[sel - 1], on = f.who.size < 2 || f.cmp || !f.div || f.gr !== 'm';
     return '<div class="et-head"><button class="chip" data-et="prev" ' + (sel ? '' : 'disabled') + '>‹</button><b>' + c.l + '</b><span><button class="chip" data-et="next" ' + (sel < B.length - 1 ? '' : 'disabled') + '>›</button> <button class="chip' + (on ? ' on' : '') + '" data-et="filters" aria-label="Filtros">' + FUNNEL + '</button></span></div>' +
-      '<div class="center"><div class="et-big ' + cls(t) + '">' + sg(t) + '</div><p class="note">' + (f.cmp && p ? sg(t - tot(p)) + ' frente a ' + p.l.toLowerCase() : 'ganado en este periodo · ' + sp(pct(c, who()))) + '</p></div>';
+      '<div class="center"><div class="et-big ' + cls(t) + '">' + sg(t) + '</div><p class="note">' + (f.cmp && p ? sg(t - tot(p)) + ' frente a ' + p.l.toLowerCase() : 'cobrado en ventas y dividendos') + '</p></div>';
   }
   function chart() {
     const { from, list } = win(), T = 40, H = 200, n = list.length, bw = 340 / n, k0 = sel - from, every = n > 15 ? 5 : 1, shown = k0 >= 0 && k0 < n;
@@ -90,7 +83,7 @@ const ET = (function () {
     out += list.map((b, k) => { const on = from + k === sel; if (!on && (k % every || (every > 1 && Math.abs(k - k0) < 3))) return ''; return '<text x="' + x(k) + '" y="' + (H + 15) + '" text-anchor="middle"' + (on ? ' class="on"' : '') + '>' + b.s + '</text>'; }).join('');
     if (shown) {
       const b = list[k0], t = tot(b), w = 80, bx = Math.max(0, Math.min(340 - w, x(k0) - w / 2)), by = Math.max(0, (t < -0.004 ? Z : Z - Math.max(5, hOf(b))) - 38);
-      out += '<g class="vtip"><rect x="' + bx + '" y="' + by + '" width="' + w + '" height="34" rx="7"/><text class="v ' + cls(t) + '" x="' + (bx + w / 2) + '" y="' + (by + 16) + '" text-anchor="middle">' + sp(pct(b, who())) + '</text><text x="' + (bx + w / 2) + '" y="' + (by + 28) + '" text-anchor="middle">' + (f.gr === 's' ? 'sem. ' + b.s : f.gr === 't' ? b.s : b.l) + '</text></g>';
+      out += '<g class="vtip"><rect x="' + bx + '" y="' + by + '" width="' + w + '" height="34" rx="7"/><text class="v ' + cls(t) + '" x="' + (bx + w / 2) + '" y="' + (by + 16) + '" text-anchor="middle">' + sg(t) + '</text><text x="' + (bx + w / 2) + '" y="' + (by + 28) + '" text-anchor="middle">' + (f.gr === 's' ? 'sem. ' + b.s : f.gr === 't' ? b.s : b.l) + '</text></g>';
     }
     out += list.map((b, k) => '<rect class="hit" data-et="sel" data-i="' + (from + k) + '" x="' + k * bw + '" y="0" width="' + bw + '" height="' + (H + 22) + '"/>').join('');
     return '<div class="et-chart"><svg viewBox="0 0 340 ' + (H + 22) + '">' + out + '</svg></div>';
@@ -104,7 +97,7 @@ const ET = (function () {
   }
   function detailCard(fresh) {
     const c = B[sel], t = tot(c), a = before(sel), mx = Math.max(0.01, ...who().map(w => Math.abs(c.g[w])));
-    return '<section class="card et-in' + (fresh ? ' fresh' : '') + '" id="et-det"><h3>' + c.l + '</h3><p class="note">El total</p><div class="et-big small ' + cls(t) + '">' + moved(t) + '</div><p class="note">De ' + eu(a) + ' a <b>' + eu(a + t) + '</b> ganados</p>' +
+    return '<section class="card et-in' + (fresh ? ' fresh' : '') + '" id="et-det"><h3>' + c.l + '</h3><p class="note">El total</p><div class="et-big small ' + cls(t) + '">' + moved(t) + '</div><p class="note">De ' + eu(a) + ' a <b>' + eu(a + t) + '</b> cobrados</p>' +
       who().map(w => { const x = c.g[w], p = before(sel, w); return '<div class="et-inv" data-et="asset" data-w="' + w + '"><div class="et-line"><span><i class="et-dot" style="background:' + COL[w] + '"></i>' + esc(I.who[w]) + ' <small class="note">' + (asset === w ? '▾' : '›') + '</small></span><b class="' + cls(x) + '">' + moved(x) + '</b></div><div class="et-bar"><i style="width:' + (Math.abs(x) / mx * 100) + '%;background:' + (x < 0 ? 'var(--danger)' : COL[w]) + '"></i></div><small class="note">De ' + eu(p) + ' a ' + eu(p + x) + '</small></div>' + (asset === w ? assets(w) : ''); }).join('') + '</section>';
   }
   function compareCard(fresh) {
@@ -122,27 +115,32 @@ const ET = (function () {
       out += labels(H + 16, cb);
       if (shown) {
         const b = list[k0], wd = 92, bx = Math.max(0, Math.min(340 - wd, x(k0) - wd / 2));
-        out += '<g class="vtip"><rect x="' + bx + '" y="2" width="' + wd + '" height="50" rx="8"/>' + [0, 1].map(w => '<circle cx="' + (bx + 13) + '" cy="' + (13 + w * 15) + '" r="4" style="fill:' + COL[w] + '"/><text class="v ' + cls(b.g[w]) + '" x="' + (bx + wd - 9) + '" y="' + (17.5 + w * 15) + '" text-anchor="end">' + sp(pct(b, [w])) + '</text>').join('') + '<text x="' + (bx + wd / 2) + '" y="46" text-anchor="middle">' + b.s + (f.gr === 'm' ? ' ' + b.k.slice(0, 4) : '') + '</text></g>';
+        out += '<g class="vtip"><rect x="' + bx + '" y="2" width="' + wd + '" height="50" rx="8"/>' + [0, 1].map(w => '<circle cx="' + (bx + 13) + '" cy="' + (13 + w * 15) + '" r="4" style="fill:' + COL[w] + '"/><text class="v ' + cls(b.g[w]) + '" x="' + (bx + wd - 9) + '" y="' + (17.5 + w * 15) + '" text-anchor="end">' + sg(b.g[w]) + '</text>').join('') + '<text x="' + (bx + wd / 2) + '" y="46" text-anchor="middle">' + b.s + (f.gr === 'm' ? ' ' + b.k.slice(0, 4) : '') + '</text></g>';
       }
       return '<div class="et-chart"><svg viewBox="0 0 340 ' + (H + 22) + '">' + out + hits('cbar', H + 22) + '</svg></div>';
     };
     const lines = () => {
       const h = 130, k0 = cl - from, y = v => h - 8 - (v - lo) / q * (h - 16);
       return '<div class="et-chart"><svg viewBox="0 0 340 ' + (h + 22) + '">' + col(k0, h) + [0, 1].map(w => '<path class="ln" pathLength="1" style="stroke:' + COL[w] + ';stroke-width:3;filter:drop-shadow(0 0 5px ' + COL[w] + ')" d="' + acc[w].map((v, k) => (k ? 'L' : 'M') + x(k) + ' ' + y(v)).join(' ') + '"/>').join('') + labels(h + 16, cl) + hits('cline', h + 22) + '</svg></div>' +
-        (k0 >= 0 && k0 < n ? '<p class="note center">' + list[k0].l + ' · llevaban ' + [0, 1].map(w => '<b style="color:' + COL[w] + '">' + eu(acc[w][k0]) + '</b>').join(' y ') + '</p>' : '');
+        (k0 >= 0 && k0 < n ? '<p class="note center">' + list[k0].l + ' · cobrado hasta ahí ' + [0, 1].map(w => '<b style="color:' + COL[w] + '">' + eu(acc[w][k0]) + '</b>').join(' y ') + '</p>' : '');
     };
     const total = w => B.reduce((a, b) => a + b.g[w], 0), ups = w => B.filter(b => b.g[w] > 0.004).length, downs = w => B.filter(b => b.g[w] < -0.004).length;
     const row = (t, fn, fmt) => '<div class="et-cmp"><span>' + t + '</span>' + [0, 1].map(w => '<b class="' + (fmt ? cls(fn(w)) : '') + '">' + (fmt ? fmt(fn(w)) : fn(w)) + '</b>').join('') + '</div>';
     const first = total(0) >= total(1) ? 0 : 1;
     return '<section class="card et-in' + (fresh ? ' fresh' : '') + '" id="et-cmp"><h3>Comparativa</h3><div class="et-cmp head"><span></span>' + [0, 1].map(w => '<b><i class="et-dot" style="background:' + COL[w] + '"></i>' + esc(I.who[w]) + '</b>').join('') + '</div>' +
-      row('Desde el principio', total, sg) + row('Veces que sube', ups) + row('Veces que baja', downs) + '<p class="note center">Va ganando <b>' + esc(I.who[first]) + '</b> por ' + eu(Math.abs(total(0) - total(1))) + '</p>' +
+      row('Cobrado desde el principio', total, sg) + (live[I.who[0]] && live[I.who[1]] ? row('Gana o pierde hoy', w => live[I.who[w]].eur, sg) + row('En %', w => live[I.who[w]].pct, sp) : '') + row('Veces que sube', ups) + row('Veces que baja', downs) + '<p class="note center">Ha cobrado más <b>' + esc(I.who[first]) + '</b> por ' + eu(Math.abs(total(0) - total(1))) + '</p>' +
       '<div class="et-head"><button class="chip" data-et="cprev" ' + (cend > NC - 1 ? '' : 'disabled') + '>‹</button><b>' + list[0].s + ' – ' + list[n - 1].l + '</b><button class="chip" data-et="cnext" ' + (cend < B.length - 1 ? '' : 'disabled') + '>›</button></div>' +
       '<p class="note">Cada periodo, uno al lado del otro</p>' + bars() + '<p class="note">Cómo van sumando</p>' + lines() + '</section>';
+  }
+  function tile(w) {
+    const x = live[I.who[w]];
+    if (!x) return '<b class="' + cls(B[sel].g[w]) + '">' + sg(B[sel].g[w]) + '</b><small class="note">cobrado</small>';
+    return '<b class="' + cls(x.eur) + '">' + sg(x.eur) + '</b><em class="et-pct ' + cls(x.pct) + '">' + sp(x.pct) + '</em><small class="note">su copia, hoy</small>';
   }
   function body(open) {
     const { from, list } = win();
     return '<div id="et"' + (document.getElementById('et') ? ' class="quiet"' : '') + '>' + hero() +
-      '<div class="et-two">' + [0, 1].map(w => { let a = before(from, w); const vals = list.map(b => a += b.g[w]); return '<button class="card et-in" data-et="who" data-w="' + w + '" style="border-color:' + (f.who.has(w) ? COL[w] : 'var(--line)') + ';opacity:' + (f.who.has(w) ? 1 : .4) + '"><small class="note">' + esc(I.who[w]) + '</small><b class="' + cls(B[sel].g[w]) + '">' + sg(B[sel].g[w]) + '</b>' + spark(vals, COL[w]) + '</button>'; }).join('') + '</div>' +
+      '<div class="et-two">' + [0, 1].map(w => { let a = before(from, w); const vals = list.map(b => a += b.g[w]); return '<button class="card et-in" data-et="who" data-w="' + w + '" style="border-color:' + (f.who.has(w) ? COL[w] : 'var(--line)') + ';opacity:' + (f.who.has(w) ? 1 : .4) + '"><small class="note">' + esc(I.who[w]) + '</small>' + tile(w) + spark(vals, COL[w]) + '</button>'; }).join('') + '</div>' +
       '<section class="card et-in">' + head() + chart() + '<button class="et-btn' + (detail ? ' open' : '') + '" data-et="detail">' + (detail ? 'Ocultar detalle' : 'Ver detalle de ' + B[sel].l.toLowerCase()) + ' <span>›</span></button>' +
       (f.who.size === 2 ? '<button class="et-btn' + (compare ? ' open' : '') + '" data-et="compare">' + (compare ? 'Ocultar comparativa' : 'Ver comparativa') + ' <span>›</span></button>' : '') + '</section>' +
       (detail ? detailCard(open === 'det') : '') + (compare && f.who.size === 2 ? compareCard(open === 'cmp') : '') + '</div>';
@@ -191,8 +189,9 @@ const ET = (function () {
     draw();
   });
   return {
-    html(informe, valueNow) {
+    html(informe, valueNow, copias) {
       today_ = valueNow == null ? null : valueNow;
+      live = copias || {};
       if (I !== informe) { I = informe; detail = compare = false; reset(); }
       return body();
     }

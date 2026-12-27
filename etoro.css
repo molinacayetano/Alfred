@@ -71,3 +71,7 @@
 #et-sheet .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 #et-sheet .btn { width: 100%; }
 @keyframes et-sheet { from { transform: translateY(100%); } }
+
+#et .et-pct { display: block; font-style: normal; font-weight: 700; font-size: 14px; }
+#et .et-pct.pos { color: var(--ok); }
+#et .et-pct.neg { color: var(--danger); }
