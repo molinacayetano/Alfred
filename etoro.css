@@ -1,0 +1,73 @@
+/* Pantalla de eToro. Todo cuelga de #et o #et-sheet para no chocar con el resto. */
+#et { min-width: 0; }
+#et .card { margin-bottom: 12px; }
+#et .center { text-align: center; }
+#et .note { margin-bottom: 8px; }
+#et .et-tilt { perspective: 700px; padding: 4px 6px 8px; margin-bottom: 8px; }
+#et .et-hero { position: relative; overflow: hidden; text-align: center; border-radius: 26px; padding: 24px 14px 48px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); background: radial-gradient(120% 90% at 50% 0, color-mix(in srgb, var(--accent) 34%, transparent), transparent 70%), var(--card); box-shadow: 0 0 34px color-mix(in srgb, var(--accent) 30%, transparent), 0 22px 34px -14px rgba(0,0,0,.75); transform: rotateX(9deg); animation: et-sway 6s ease-in-out infinite alternate; }
+@keyframes et-sway { from { transform: rotateX(10deg) rotateY(-7deg); } to { transform: rotateX(6deg) rotateY(7deg); } }
+#et .et-hero svg { position: absolute; left: 0; bottom: 0; width: 100%; height: 40%; opacity: .4; }
+#et .et-hero .area { fill: var(--accent); opacity: .25; }
+#et .et-hero .ln { stroke: var(--teal); stroke-width: 2; }
+#et .et-hero small { position: relative; display: block; color: var(--muted); font-size: 12px; }
+#et .et-hero b { position: relative; display: block; font-size: 40px; font-weight: 800; letter-spacing: -1.5px; font-variant-numeric: tabular-nums; line-height: 1.25; text-shadow: 0 0 22px color-mix(in srgb, var(--accent) 70%, transparent); }
+#et .shine { position: absolute; top: 0; bottom: 0; width: 70px; left: -120px; transform: skewX(-20deg); background: linear-gradient(90deg, transparent, rgba(255,255,255,.2), transparent); animation: et-shine 4.5s ease-in-out infinite; pointer-events: none; }
+@keyframes et-shine { 0%, 55% { left: -120px; } 85%, 100% { left: 120%; } }
+#et .et-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+#et .et-two .card { margin: 0; text-align: left; font: inherit; color: var(--text); cursor: pointer; padding: 12px; min-width: 0; }
+#et .et-two b { display: block; font-size: 20px; }
+#et .et-two svg { max-width: 100%; }
+#et .et-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+#et .et-head b { text-align: center; }
+#et .et-head span { white-space: nowrap; }
+#et .et-head [data-et="filters"] { vertical-align: middle; padding: 5px 9px; }
+#et .chip:disabled { opacity: .3; }
+#et .et-big { font-size: 32px; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; margin-top: 8px; }
+#et .et-big.small { font-size: 26px; margin: 2px 0; }
+#et .et-chart { touch-action: pan-y; }
+#et .et-chart svg { width: 100%; display: block; overflow: visible; }
+#et .ln { fill: none; stroke-width: 2.5; stroke-dasharray: 1; animation: et-draw 1.4s ease-out backwards; }
+#et .ln.sum { stroke: var(--accent); stroke-width: 2; opacity: .65; }
+@keyframes et-draw { from { stroke-dashoffset: 1; } }
+#et rect.b { transform-box: fill-box; transform-origin: bottom; animation: et-grow .8s cubic-bezier(.2,.9,.3,1.25) backwards; }
+#et rect.b.down { transform-origin: top; }
+@keyframes et-grow { from { transform: scaleY(0); } }
+#et rect.hit { fill: transparent; cursor: pointer; }
+#et .zero { stroke: color-mix(in srgb, var(--text) 28%, transparent); }
+#et .et-chart text { fill: var(--muted); font-size: 9px; }
+#et .et-chart text.on { fill: var(--text); font-weight: 800; font-size: 11px; }
+#et .selcol { animation: et-fade .35s ease-out; }
+#et .selcol.flat { fill: var(--muted); opacity: .22; }
+@keyframes et-fade { from { opacity: 0; } }
+#et .vtip { pointer-events: none; animation: et-fade .35s ease-out; }
+#et .vtip rect { fill: color-mix(in srgb, var(--muted) 30%, #1b2233); filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
+#et .vtip text { fill: #EEF1FA; }
+#et .vtip text.v { font-size: 13px; font-weight: 800; }
+#et .vtip text.v.pos { fill: var(--ok); }
+#et .vtip text.v.neg { fill: var(--danger); }
+#et .et-btn { display: flex; justify-content: center; gap: 8px; width: 100%; margin-top: 10px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); border-radius: 99px; padding: 12px; font: inherit; font-weight: 600; cursor: pointer; transition: transform .2s; }
+#et .et-btn:active { transform: scale(.96); }
+#et .et-btn span { display: inline-block; transform: rotate(90deg); }
+#et .et-btn.open span { transform: rotate(-90deg); }
+#et .et-inv { border-top: 1px solid var(--line); padding: 10px 0; cursor: pointer; }
+#et .et-line { display: flex; justify-content: space-between; gap: 8px; }
+#et .et-dot { display: inline-block; width: 9px; height: 9px; border-radius: 9px; margin-right: 6px; }
+#et .et-bar { height: 7px; border-radius: 9px; background: color-mix(in srgb, var(--text) 8%, transparent); margin: 7px 0 4px; overflow: hidden; }
+#et .et-bar i { display: block; height: 100%; border-radius: 9px; }
+#et .fresh .et-bar i { animation: et-wide .8s cubic-bezier(.2,.9,.3,1.2) backwards; }
+@keyframes et-wide { from { width: 0; } }
+#et .et-cmp { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 6px; align-items: center; border-top: 1px solid var(--line); padding: 8px 0; font-variant-numeric: tabular-nums; }
+#et .et-cmp span { color: var(--muted); font-size: 12.5px; }
+#et .et-cmp b { text-align: right; font-size: 14px; min-width: 0; }
+#et .et-cmp.head { border: 0; }
+#et .et-cmp.head b { font-size: 10.5px; overflow-wrap: anywhere; }
+#et .et-in { animation: et-up .45s cubic-bezier(.2,.9,.3,1.2) backwards; }
+@keyframes et-up { from { opacity: 0; transform: translateY(18px) scale(.97); } }
+/* Al volver a pintar no se mueve nada, salvo lo que se acaba de abrir */
+#et.quiet .et-in:not(.fresh), #et.quiet section:not(.fresh) rect.b, #et.quiet section:not(.fresh) .ln, #et.quiet .et-two .ln, #et.quiet .et-hero .ln { animation: none; }
+#et-sheet { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; }
+#et-sheet .sbox { width: 100%; max-width: 460px; max-height: 85vh; overflow-y: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 26px 26px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); animation: et-sheet .35s cubic-bezier(.2,.9,.3,1.1); }
+#et-sheet .sbox h3 { margin: 0 0 10px; }
+#et-sheet .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+#et-sheet .btn { width: 100%; }
+@keyframes et-sheet { from { transform: translateY(100%); } }

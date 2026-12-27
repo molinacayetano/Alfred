@@ -21,6 +21,22 @@ async function invSync() {
   invBusy = false; invDraw();
 }
 function invDraw() { const el = document.getElementById('invBox'); if (el) el.outerHTML = invDetail(); }
+const invNow = () => { const d = invC().data; return d ? invEur(d.total) : null; };
+const invFile = label => '<label class="btn small ghost" style="cursor:pointer">' + label + '<input type="file" id="invInforme" accept=".json,application/json" hidden></label>';
+/* La pantalla con el informe; debajo, la conexión diaria */
+function invDetail() {
+  const inf = invC().informe;
+  if (!inf) return '<div id="invBox"><section class="card"><h3>Su informe de eToro</h3><p class="note">Cargue una vez el archivo <b>alfred-etoro.json</b> y verá sus gráficas.</p><div class="btn-row">' + invFile('Cargar mi informe') + '</div></section>' + invLive() + '</div>';
+  return '<div id="invBox">' + ET.html(inf, invNow()) + '<details class="card"' + (invStatus ? ' open' : '') + '><summary>Cartera de hoy y conexión</summary>' + invLive() + '<div class="btn-row">' + invFile('Cargar otro informe') + '</div></details></div>';
+}
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'invInforme' || !e.target.files[0]) return;
+  try {
+    const j = JSON.parse(await e.target.files[0].text());
+    if (j.tipo !== 'alfred-etoro' || !Array.isArray(j.ev)) throw new Error('otro archivo');
+    invC().informe = j; save(); render(); toast('Informe cargado');
+  } catch (err) { toast('Ese archivo no es el informe de Alfred'); }
+});
 
 function invCurve(hist) {
   if (!hist || hist.length < 2) return '<p class="note">La gráfica aparecerá cuando haya dos días guardados.</p>';
@@ -29,18 +45,18 @@ function invCurve(hist) {
   return '<div class="gcurve inv"><svg viewBox="0 0 340 100"><path d="' + d + ' L336 98 L4 98Z" fill="var(--teal)" opacity=".18"/><path class="ln" pathLength="1" d="' + d + '"/></svg></div>' +
     '<p class="note">Desde ' + fmtShortY(hist[0][0]) + '. Toque «Actualizar» para traer el último valor.</p>';
 }
-function invDetail() {
+function invLive() {
   const c = invC(), d = c.data;
   const status = invStatus ? '<p class="note' + (invBusy ? '' : ' warn-note') + '">' + esc(invStatus) + '</p>' : '';
-  if (!c.url) return '<section class="card" id="invBox"><h3>Conectar eToro</h3><p class="note">Una vez, en el ordenador. Alfred solo podrá mirar, nunca comprar ni retirar.</p>' +
+  if (!c.url) return '<section class="card"><h3>Conectar eToro</h3><p class="note">Una vez, en el ordenador. Alfred solo podrá mirar, nunca comprar ni retirar.</p>' +
     '<button class="btn small" data-act="invCopy">1. Copiar el programa</button>' +
     '<p class="note">2. Péguelo en un proyecto nuevo de script.google.com, ponga sus claves allí y publíquelo como aplicación web. 3. Pegue aquí la dirección.</p>' +
     '<form class="spend-form" data-form="invUrl"><input class="input" name="url" placeholder="https://script.google.com/…/exec" autocomplete="off" required><button class="btn">Conectar</button></form></section>';
   const btns = '<div class="btn-row"><button class="btn small" data-act="invSync">Actualizar</button><button class="btn small ghost" data-act="invCopy">Copiar programa</button><button class="btn small ghost" data-act="invOff">Desconectar</button></div>';
-  if (!d) return '<section class="card" id="invBox"><h3>eToro</h3>' + (status || '<p class="note">Sin datos todavía.</p>') + btns + '</section>';
+  if (!d) return '<section class="card"><h3>eToro</h3>' + (status || '<p class="note">Sin datos todavía.</p>') + btns + '</section>';
   const tot = d.lista.reduce((a, x) => a + Math.max(0, x.valor), 0) || 1;
   const signed2 = v => (v >= 0 ? '+' : '−') + invMoney(Math.abs(v));
-  return '<section class="card" id="invBox"><h3>Inversión y jubilación <span class="count">' + fmtShortY(d.fecha) + '</span></h3>' +
+  return '<section class="card"><h3>Inversión y jubilación <span class="count">' + fmtShortY(d.fecha) + '</span></h3>' +
     '<div class="ct-big">' + invMoney(d.total) + '</div><p class="note">Ganancia abierta <b class="' + (d.ganancia < 0 ? 'neg' : 'pos') + '">' + signed2(d.ganancia) + '</b> · sin invertir ' + invMoney(d.libre) + '</p>' +
     status + invCurve(d.hist) +
     d.lista.map(x => '<div class="row inv-row" style="--w:' + Math.max(0, x.valor / tot * 100).toFixed(1) + '%"><span class="label">' + esc(x.nombre) + '<small class="sub ' + (x.ganancia < 0 ? 'neg' : 'pos') + '">' + signed2(x.ganancia) + '</small></span><span class="meta">' + invMoney(x.valor) + '</span></div>').join('') +
@@ -57,7 +73,7 @@ Object.assign(ACTIONS, {
     if (!invScript) { toast('Aún estoy cargando el programa, pulse otra vez'); return; }
     navigator.clipboard.writeText(invScript.replace('__CLAVE__', invKey())).then(() => toast('Programa copiado'), () => toast('No he podido copiarlo'));
   },
-  invOff() { if (confirm('¿Desconectar eToro de Alfred?')) { delete fin().inv; save(); render(); } }
+  invOff() { if (confirm('¿Desconectar eToro de Alfred?')) { const c = invC(); delete c.url; delete c.data; delete c.checked; save(); render(); } }
 });
 fetch('etoro.txt').then(r => r.text()).then(t => { invScript = t; }).catch(() => {});
 if (invC().url && invC().checked !== today()) setTimeout(invSync, 4000);

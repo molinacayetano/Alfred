@@ -149,7 +149,7 @@
       ['💶 Santander · debería haber', money(santanderNow(key)), week ? 'Esta semana quedan ' + money(week.left) : monthLabel(key), 'linear-gradient(135deg,#2c4db5,#6d93f5)'],
       ['🚗 Préstamo pendiente', l.left == null ? '—' : money(l.left), l.payment ? 'Cuota ' + money(l.payment) : '', 'linear-gradient(135deg,#6a2a9e,#c15fbd)'],
       ['🏦 Trade Republic', t ? money(t.total) : '—', 'En sus huchas', 'linear-gradient(135deg,#0a5e50,#27b392)'],
-      ['📈 Inversión y jubilación', invC().data ? invMoney(invC().data.total) : '—', invC().data ? 'eToro' : 'Conectar eToro', 'linear-gradient(135deg,#8a4b12,#e3a13b)']
+      ['📈 Inversión y jubilación', invC().data ? invMoney(invC().data.total) : invC().informe ? money(invC().informe.value) : '—', invC().data || invC().informe ? 'eToro' : 'Conectar eToro', 'linear-gradient(135deg,#8a4b12,#e3a13b)']
     ];
     return '<div class="ct-wallet">' + cards.map((c, i) => '<button class="wc" data-act="cartera" data-i="' + i + '" style="background:' + c[3] + '"><small>' + c[0] + '</small><b>' + c[1] + '</b><small>' + c[2] + '</small><em></em></button>').join('') + '</div>' +
       '<div id="ctDet">' + detail(key) + '</div>' + curveCard(key);
