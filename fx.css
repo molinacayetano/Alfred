@@ -1,0 +1,82 @@
+/* ===== Paletas: azul noche (en styles.css), océano, esmeralda y grafito ===== */
+html[data-tema="oceano"]    { --bg:#06181F; --card:#0D2631; --card2:#143543; --line:#1F4A5A; --text:#E9FBFB; --text2:#C3E4E6; --muted:#84AEB6; --accent:#3DDBD9; --accent2:#22B8B6; }
+html[data-tema="esmeralda"] { --bg:#06150F; --card:#0E261B; --card2:#163727; --line:#224C37; --text:#ECFFF5; --text2:#CBEBDB; --muted:#8AB5A0; --accent:#5EE6A0; --accent2:#3CC481; }
+html[data-tema="grafito"]   { --bg:#0F1012; --card:#191B1F; --card2:#24272D; --line:#353A42; --text:#F4F5F7; --text2:#D5D8DD; --muted:#9AA0AA; --accent:#F2F3F5; --accent2:#C9CDD3; }
+.brand-mark { background: var(--card2); }
+.row + .row, .alert + .alert, .fecha + .fecha, .maint + .maint, .plan-row + .plan-row { border-top-color: var(--line); }
+
+/* ===== 1. Cristal y luz ===== */
+.glow { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.glow i { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; background: radial-gradient(closest-side, var(--c), transparent); animation: float 16s ease-in-out infinite alternate; }
+.glow i:nth-child(1) { --c: color-mix(in srgb, var(--accent) 34%, transparent); left: -30vmax; top: -30vmax; }
+.glow i:nth-child(2) { --c: color-mix(in srgb, var(--teal) 24%, transparent); right: -35vmax; top: 25%; animation-delay: -6s; }
+.glow i:nth-child(3) { --c: color-mix(in srgb, var(--violet) 24%, transparent); left: -10vmax; bottom: -35vmax; animation-delay: -11s; }
+@keyframes float { to { transform: translate(10vmax, -8vmax) scale(1.15); } }
+html { background: var(--bg); }
+body { background: transparent; }
+.card, .hoy .next, .fin-tile, .car-more summary { background: color-mix(in srgb, var(--card) 62%, transparent) !important; border: 1px solid color-mix(in srgb, var(--text) 13%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 9%, transparent), 0 10px 26px rgba(0,0,0,.18); }
+.hoy .next { border-left: 3px solid var(--accent); }
+.side { background: color-mix(in srgb, var(--card) 40%, transparent); }
+.tabbar { background: color-mix(in srgb, var(--bg) 82%, transparent) !important; }
+.linechart.evo text.val { stroke: var(--card); }
+
+/* ===== 2. Cascada ===== */
+.play .hoy > *, .play .grid > *, .play .fin-tiles > *, .main.play > .card { animation: up .6s cubic-bezier(.2,.9,.3,1.18) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
+@keyframes up { from { opacity: 0; transform: translateY(30px) scale(.96); } }
+
+/* ===== 3. Gráficas que se dibujan ===== */
+.play svg.linechart path[fill="none"], .play svg.linechart polyline { stroke-dasharray: 1; animation: draw 1.3s ease-out .25s backwards; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.play .bar b, .play .progress div, .play .cb > span, .play .cmp-bar i { transform-origin: left; animation: growx .9s cubic-bezier(.2,.9,.3,1.1) .3s backwards; }
+@keyframes growx { from { transform: scaleX(0); } }
+.play .stack .col, .play .spark { transform-origin: bottom; animation: growy .9s cubic-bezier(.2,.9,.3,1.2) .3s backwards; }
+@keyframes growy { from { transform: scaleY(0); } }
+.play .donut, .play .big-donut svg, .play .ring-money { animation: spin .9s cubic-bezier(.2,.8,.3,1) backwards; }
+@keyframes spin { from { transform: rotate(-120deg) scale(.7); opacity: 0; } }
+
+/* ===== 4. Celebración ===== */
+.bit { position: fixed; width: 8px; height: 8px; border-radius: 2px; pointer-events: none; z-index: 120; animation: bit .9s cubic-bezier(.1,.7,.3,1) forwards; }
+@keyframes bit { to { transform: translate(var(--x), var(--y)) rotate(260deg) scale(.2); opacity: 0; } }
+.hab.done .badge, .row.is-done .check { animation: pop .45s ease; }
+@keyframes pop { 40% { transform: scale(1.28) rotate(-8deg); } }
+
+/* ===== 5. Vaso ===== */
+.hab.done .badge.glass-b { background: color-mix(in srgb, var(--c) 26%, transparent); }
+.glass { display: block; position: relative; width: 24px; height: 34px; border: 2.5px solid var(--c); border-top: 0; border-radius: 2px 2px 8px 8px; overflow: hidden; }
+.liq { position: absolute; left: 0; right: 0; bottom: 0; background: var(--c); transition: height .8s cubic-bezier(.3,1.5,.5,1); }
+.liq::before { content: ""; position: absolute; left: -24px; top: -4px; width: 72px; height: 8px; background: radial-gradient(6px 4px at 6px 5px, var(--c) 96%, transparent) 0 0 / 12px 8px repeat-x; animation: wave 1.4s linear infinite; }
+@keyframes wave { to { transform: translateX(12px); } }
+
+/* ===== 6. Burbuja del menú ===== */
+.nav, .tabbar { isolation: isolate; }
+.nav { position: relative; }
+.nav a.active, .tabbar a.active { background: transparent !important; }
+.navpill { position: absolute; left: 0; top: 0; z-index: -1; border-radius: 16px; background: color-mix(in srgb, var(--accent) 20%, transparent); transition: transform .5s cubic-bezier(.3,1.5,.5,1), width .3s; pointer-events: none; }
+
+/* ===== 7. Cambio de color en círculo ===== */
+.veil { position: fixed; inset: 0; z-index: 150; pointer-events: none; }
+/* ===== 8. Mosaico ===== */
+.hm { display: grid; grid-template-rows: repeat(7, 1fr); grid-auto-flow: column; gap: 3px; }
+.hm i { aspect-ratio: 1; border-radius: 3px; background: var(--teal); cursor: pointer; }
+.play .hm i { animation: cell .4s ease backwards; }
+@keyframes cell { from { opacity: 0; transform: scale(0); } }
+
+/* ===== 9. Rueda ===== */
+.radar { width: 100%; max-width: 380px; display: block; margin: 0 auto; }
+.radar .rweb { fill: none; stroke: var(--line); }
+.radar .val { fill: color-mix(in srgb, var(--teal) 35%, transparent); stroke: var(--teal); stroke-width: 2.5; }
+.radar text { fill: var(--muted); font-size: 11px; }
+.play .radar .val { transform-origin: 150px 115px; animation: radar 1.1s cubic-bezier(.2,.9,.3,1.3) .4s backwards; }
+@keyframes radar { from { transform: scale(0); } }
+
+/* ===== 10. Huchas ===== */
+#stackCard { margin-bottom: 14px; }
+#stackCard .pcs { position: relative; overflow: visible; }
+.pc { position: absolute; left: 0; right: 0; height: 112px; border: 0; border-radius: 18px; padding: 14px 16px; text-align: left; color: #fff; font: inherit; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 -4px 16px rgba(0,0,0,.35); cursor: pointer; transition: top .45s cubic-bezier(.3,1.4,.5,1), transform .45s; }
+.pc b { font-size: 24px; }
+
+.tema-sw[data-i="3"] i { left: 25px; } .tema-sw[data-i="2"] i { left: 17.5px; } .tema-sw[data-i="1"] i { left: 10px; }
+.tema-opts { flex-wrap: wrap; } .tema-opts button { flex: 1 1 40%; }
+.sem-big { color: var(--text); }
+.sem-tab.on, .sem-tab.on b { color: var(--bg); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; } .glow i { animation: none; } }

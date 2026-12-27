@@ -13,6 +13,8 @@ const ICONS = {
 const ico = (n, sz) => '<svg class="ico" viewBox="0 0 24 24" width="' + (sz || 20) + '" height="' + (sz || 20) + '" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + (ICONS[n] || ICONS.cal) + '"/></svg>';
 
 /* ---------- Hábitos ---------- */
+// 27-12-2026: el entreno sale de Hábitos (irá por Hevy). Se hace una sola vez; el historial se conserva.
+if (!S.sinEntreno) { S.habits = S.habits.filter(h => !/entren|gimnas|\bgym\b/i.test(h.name)); S.sinEntreno = true; save(); }
 const HAB_ICONS = [[/leer|libro|p[aá]gina|estudi/i, 'book'], [/paso|andar|camin|correr/i, 'walk'], [/alcohol|fumar|sin |verdura|fruta|comer/i, 'leaf'], [/medit|respir|yoga|estir/i, 'lotus'], [/gym|gimnas|entren|pesas|deporte|flexion/i, 'gym'], [/agua|vaso|beber/i, 'water'], [/dorm|sue[ñn]o|cama|acost/i, 'moon']];
 const HAB_COLORS = ['var(--accent)', 'var(--teal)', 'var(--ok)', 'var(--violet)', 'var(--warn)', 'var(--pink)', 'var(--blue)'];
 function habitTile(h, date) {

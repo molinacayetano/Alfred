@@ -696,48 +696,12 @@ textarea.input { resize: vertical; width: 100%; line-height: 1.5; }
 .tema-opts button.on { border-color: var(--accent); }
 .tema-opts span { display: block; height: 14px; border-radius: 7px; margin-bottom: 5px; }
 
-html[data-tema="crema"], html[data-tema="negro"] { --radius: 20px; }
-html[data-tema="crema"] {
   --bg: #EFE3C2; --card: #F7EFD8; --card2: #E8D9AE; --line: #C9A227; --text: #3A1A1F; --text2: #4d2a2f; --muted: #7a6a5a;
   --accent: #7A1F2E; --accent2: #5E1622; --ok: #3E7B3F; --warn: #A66A00; --danger: #B3321F; --pink: #A8445E; --blue: #2F6E9E; --teal: #1F7A6C; --violet: #6D4A9E;
 }
-html[data-tema="negro"] {
   --bg: #0E0B0C; --card: #1A1214; --card2: #26191C; --line: #4A1A22; --text: #EFE3C2; --text2: #D9CDAE; --muted: #A89A86;
   --accent: #D9606F; --accent2: #B5424F; --ok: #8FDB97; --warn: #D9B84A; --danger: #FF7F66;
 }
-html[data-tema="crema"] .tabbar { background: rgba(239,227,194,0.95); }
-html[data-tema="negro"] .tabbar { background: rgba(14,11,12,0.95); }
-html[data-tema="crema"] .brand-mark, html[data-tema="negro"] .brand-mark { background: var(--card2); }
-html[data-tema="crema"] .row + .row, html[data-tema="crema"] .alert + .alert, html[data-tema="crema"] .fecha + .fecha, html[data-tema="crema"] .maint + .maint, html[data-tema="crema"] .plan-row + .plan-row { border-top-color: rgba(201,162,39,0.45); }
-html[data-tema="negro"] .row + .row, html[data-tema="negro"] .alert + .alert, html[data-tema="negro"] .fecha + .fecha, html[data-tema="negro"] .maint + .maint, html[data-tema="negro"] .plan-row + .plan-row { border-top-color: rgba(122,31,46,0.5); }
-html[data-tema="crema"] .is-done .label, html[data-tema="crema"] .cal .d.other { color: #85754f; }
-html[data-tema="negro"] .is-done .label, html[data-tema="negro"] .cal .d.other { color: #7d6f60; }
-html[data-tema="crema"] .box, html[data-tema="negro"] .box { border-color: var(--muted); }
-html[data-tema="crema"] .bars .fillbar, html[data-tema="negro"] .bars .fillbar { background: var(--card2); }
-html[data-tema="crema"] .bars .fillbar.hi, html[data-tema="negro"] .bars .fillbar.hi { background: var(--accent); }
-html[data-tema="crema"] .heat .cell, html[data-tema="negro"] .heat .cell { background: var(--card2); }
-html[data-tema="crema"] .heat .cell.l1 { background: #D9B84A; } html[data-tema="crema"] .heat .cell.l2 { background: #B9803A; }
-html[data-tema="negro"] .heat .cell.l1 { background: #4A1A22; } html[data-tema="negro"] .heat .cell.l2 { background: #7A1F2E; }
-html[data-tema="crema"] .sem-tab.on, html[data-tema="crema"] .sem-tab.on b, html[data-tema="negro"] .sem-tab.on, html[data-tema="negro"] .sem-tab.on b, html[data-tema="crema"] .bigbar button, html[data-tema="negro"] .bigbar button { color: var(--bg); }
-html[data-tema="crema"] .fin-tile.tr, html[data-tema="negro"] .fin-tile.tr { background: var(--card); border-color: var(--line); }
-html[data-tema="crema"] .brief-box, html[data-tema="negro"] .brief-box { background: var(--card); }
-html[data-tema="crema"] .orb span, html[data-tema="negro"] .orb span { background: var(--accent); box-shadow: none; color: var(--bg); }
-html[data-tema="crema"] .pos, html[data-tema="crema"] .neg { filter: none; }
-html[data-tema="crema"] .pos { color: #3E7B3F; } html[data-tema="crema"] .neg, html[data-tema="crema"] .sem-tab b.neg, html[data-tema="crema"] .sem-big.neg { color: #B3321F; }
-html[data-tema="crema"] .modal { background: rgba(58,26,31,0.55); }
-html[data-tema="crema"] .tip { background: #3A1A1F; color: #EFE3C2; }
-html[data-tema="negro"] .btn:not(.ghost):not(.danger), html[data-tema="negro"] .cal .d.sel, html[data-tema="negro"] .seg.on, html[data-tema="negro"] .sem-tab.on, html[data-tema="negro"] .sem-tab.on b, html[data-tema="negro"] .fseg button.on, html[data-tema="negro"] .is-done .box { background: #7A1F2E; color: #EFE3C2; }
-html[data-tema="negro"] .is-done .box { border-color: #7A1F2E; }
-html[data-tema="negro"] .tema-sw i { background: #D9606F; }
-html[data-tema="crema"] .sem-big, html[data-tema="negro"] .sem-big { color: var(--text); }
-html[data-tema="crema"] .t-list { color: #1F7A6C !important; } html[data-tema="crema"] .t-day { color: #A66A00 !important; }
-html[data-tema="crema"] .t-save { color: #6D4A9E !important; } html[data-tema="crema"] .t-pay { color: #B3321F !important; }
-html[data-tema="crema"] .rowcat.falta { border-color: #A66A00; color: #A66A00; }
-html[data-tema="crema"] .tm-chart text[fill="#eef1ff"], html[data-tema="crema"] .trg-chart text { fill: #3A1A1F; }
-html[data-tema="crema"] svg text[fill="#8f9bc4"] { fill: #7a6a5a; }
-html[data-tema="crema"] svg line[stroke="#2a3558"] { stroke: #C9A227; }
-html[data-tema="crema"] .k-list { background: #1F7A6C !important; } html[data-tema="crema"] .k-day { background: #D18A1F !important; }
-html[data-tema="crema"] .k-save { background: #6D4A9E !important; } html[data-tema="crema"] .k-pay { background: #B3321F !important; }
 
 /* ===== Ventana emergente de desglose ===== */
 .pop { position: fixed; inset: 0; z-index: 80; background: rgba(5,8,15,0.6); display: grid; place-items: center; padding: 16px; }
@@ -805,8 +769,6 @@ html[data-tema="crema"] .k-save { background: #6D4A9E !important; } html[data-te
 .nx .t > div { display: flex; justify-content: space-between; gap: 8px; }
 .nx em { font-style: normal; font-size: 12.5px; font-weight: 700; white-space: nowrap; color: var(--c); }
 :root { --lv0: #7FC9A0; --lv1: #E3B46A; --lv2: #E5897C; }
-html[data-tema="crema"] { --lv0: #55764A; --lv1: #A8701F; --lv2: #9E3128; }
-html[data-tema="negro"] { --lv0: #8DB590; --lv1: #D3A762; --lv2: #E06E78; }
 .lv0 { --c: var(--lv0); } .lv1 { --c: var(--lv1); } .lv2 { --c: var(--lv2); }
 .lv-key { display: flex; gap: 6px; justify-content: center; align-items: center; font-size: 12px; color: var(--muted); margin: 8px 0 0; }
 .lv-key i { width: 9px; height: 9px; border-radius: 50%; margin-left: 8px; background: var(--c); }
@@ -850,7 +812,6 @@ html[data-tema="negro"] { --lv0: #8DB590; --lv1: #D3A762; --lv2: #E06E78; }
 .btn-row.end { justify-content: flex-end; }
 .ans { background: var(--bg); border-left: 3px solid var(--accent); border-radius: 6px 16px 16px 6px; padding: 13px; margin-bottom: 12px; line-height: 1.5; }
 .toast { z-index: 90; }
-html[data-tema="negro"] .chip.on, html[data-tema="negro"] .week button.on, html[data-tema="negro"] .week button.on b, html[data-tema="negro"] .tab-plus { background: #7A1F2E; border-color: #7A1F2E; color: #EFE3C2; }
 @media (max-width: 860px) {
   .main { padding-top: calc(env(safe-area-inset-top, 0px) + 40px); }
   .tabbar { align-items: center; }
