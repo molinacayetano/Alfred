@@ -184,12 +184,26 @@ function plusSaveTask() {
   S.tasks.push(x); save(); plusClose(); render(); toast(p.kind + ' guardada');
 }
 // Una tarea que se repite deja apuntada la siguiente al marcarla como hecha.
-const repNext = x => (x.rep === 'semana' ? addDays(x.date, 7) : addMonths(x.date, x.rep === 'mes' ? 1 : 12));
+// Mensual o anual: mismo día del mes; si ese mes es más corto, el último día.
+function repNext(x) {
+  if (x.rep === 'semana') return addDays(x.date, 7);
+  const d = parseYmd(x.date), y = d.getFullYear(), m = d.getMonth() + (x.rep === 'mes' ? 1 : 12);
+  return ymd(new Date(y, m, Math.min(x.day || d.getDate(), new Date(y, m + 1, 0).getDate())));
+}
+// El último día de cada mes: pedir el informe de Hevy. Se apunta al empezar el mes para que llegue el aviso.
+function monthEndTask() {
+  const key = today().slice(0, 7), y = Number(key.slice(0, 4)), m = Number(key.slice(5));
+  S.hevy = S.hevy || {};
+  if (S.hevy[key]) return false;
+  S.hevy[key] = true;
+  if (!S.tasks.some(t => t.id === 'hevy-' + key)) S.tasks.push({ id: 'hevy-' + key, text: 'Sacar el informe mensual de Hevy', date: ymd(new Date(y, m, 0)), time: '20:00', done: false, doneAt: null });
+  return true;
+}
 const toggleTaskOnce = ACTIONS.toggleTask;
 ACTIONS.toggleTask = el => {
   const x = S.tasks.find(t => t.id === el.dataset.id);
   if (x && x.rep && x.date && !x.done && !x.repDone) {
-    S.tasks.push({ id: uid(), text: x.text, date: repNext(x), time: x.time, done: false, doneAt: null, rep: x.rep });
+    S.tasks.push({ id: uid(), text: x.text, date: repNext(x), day: x.day || parseYmd(x.date).getDate(), time: x.time, done: false, doneAt: null, rep: x.rep });
     x.repDone = true;
   }
   toggleTaskOnce(el);
@@ -245,7 +259,7 @@ document.querySelectorAll('[data-view]').forEach(a => { const s = a.querySelecto
 const renderBase = render;
 render = function () {
   if (S.hist) { delete S.hist; save(); }
-  if (S.finance && recApply()) save();
+  if (S.finance && recApply()) save(); if (monthEndTask()) save();
   renderBase();
   const v = currentView();
   if (v === 'habitos' || v === 'agenda') document.querySelectorAll('[data-view="dia"]').forEach(a => a.classList.add('active'));
