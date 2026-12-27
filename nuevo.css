@@ -119,3 +119,11 @@ button.pt { cursor: pointer; }
 .bk-chip.on { background: var(--c); color: var(--bg); box-shadow: 0 0 14px var(--c); font-weight: 600; }
 .bk-part .note { margin: 0; }
 .bk-eff { color: var(--c) !important; }
+
+/* ===== Norma: todo centrado, se abra donde se abra ===== */
+@media (min-width: 861px) {
+  .main > * { margin-left: auto; margin-right: auto; }
+  .main:has(> .ct-wallet) { max-width: 688px; margin-left: auto; margin-right: auto; }
+  .main:has(> .hoy) { max-width: 708px; margin-left: auto; margin-right: auto; }
+}
+#invBox > * + * { margin-top: 14px; }
