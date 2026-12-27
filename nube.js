@@ -73,7 +73,7 @@ async function doSync(tries) {
     if (!hasData(S)) { syncStatus = 'La nube está vacía. Entre primero desde su PC para subir los datos.'; return; }
     await push();
   } else if (!k.remoteAt) { // primera vez en este equipo
-    if (!hasData(S) || confirm('Ya hay datos en la nube.\n\nAceptar: usar los de la nube.\nCancelar: sustituirlos por los de este equipo.')) pull(row);
+    if (!hasData(S) || await pregunta('Ya hay datos en la nube.\n¿Cuáles quiere usar? De los otros se guarda una copia.', { si: 'Los de la nube', no: 'Los de este equipo' })) pull(row);
     else { copiaSave('cambio', row.data); ok = await push(row.updated_at); }
   } else if (row.updated_at !== k.remoteAt) { // otro equipo guardó algo
     const base = baseGet();
@@ -85,7 +85,7 @@ async function doSync(tries) {
       syncSet({ remoteAt: row.updated_at, dirty: true });
       ok = await push(row.updated_at);
       if (ok) toast('He juntado los cambios de sus dos equipos.');
-    } else if (confirm('Se cambiaron datos en dos equipos.\n\nAceptar: quedarme con los de la nube.\nCancelar: quedarme con los de este equipo.')) pull(row);
+    } else if (await pregunta('Se cambiaron datos en dos equipos.\n¿Con cuáles se queda? De los otros se guarda una copia.', { si: 'Los de la nube', no: 'Los de este equipo' })) pull(row);
     else { copiaSave('cambio', row.data); ok = await push(row.updated_at); }
   } else if (k.dirty) ok = await push(row.updated_at);
   else if (!baseGet()) baseSet(JSON.stringify(row.data));
@@ -107,7 +107,7 @@ function cloudCard() {
   const k = syncCfg();
   return '<section class="card"><h3>Nube e iPhone</h3>' + (k.refresh
     ? '<p class="note">Conectado como ' + esc(k.email) + '.<br>' + esc(syncStatus) + '</p><div class="btn-row"><button class="btn small" data-act="cloudSync">Sincronizar ahora</button><button class="btn small ghost" data-act="cloudOut">Cerrar sesión</button></div>'
-    : '<p class="note">Entre con el usuario que creó en Supabase.</p><form data-form="cloudIn">' + field('Correo', inp('email', '', 'type="email" required autocomplete="username"')) +
+    : '<p class="note">Entre con el correo y la contraseña de su cuenta de Alfred. Así verá lo mismo en el PC y en el iPhone.</p><form data-form="cloudIn">' + field('Correo', inp('email', '', 'type="email" required autocomplete="username"')) +
       field('Contraseña', inp('password', '', 'type="password" required autocomplete="current-password"')) + '<button class="btn small">Entrar</button></form>') + '</section>';
 }
 FORMS.cloudIn = fd => {
@@ -117,7 +117,7 @@ FORMS.cloudIn = fd => {
     .catch(e => toast(e.status === 400 ? 'Correo o contraseña incorrectos' : 'No he podido conectar'));
 };
 ACTIONS.cloudSync = () => { syncNow().then(render); };
-ACTIONS.cloudOut = () => { if (confirm('¿Cerrar la sesión en este equipo?')) { localStorage.removeItem(SYNC_KEY); localStorage.removeItem(BASE_KEY); render(); } };
+ACTIONS.cloudOut = async () => { if (await pregunta('¿Cerrar la sesión en este equipo?', { si: 'Cerrar sesión' })) { localStorage.removeItem(SYNC_KEY); localStorage.removeItem(BASE_KEY); render(); } };
 
 /* ---------- Arranque ---------- */
 render();

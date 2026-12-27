@@ -29,9 +29,9 @@ function copiasHtml() {
   return list.map(c => '<div class="row"><span class="label">' + copiaWhen(c) + '<br><span class="meta">' + (c.kind === 'semana' ? 'copia semanal' : 'antes de un cambio de la nube') +
     '</span></span><button class="btn small ghost" data-act="copiaRestore" data-id="' + c.id + '">Recuperar</button></div>').join('');
 }
-ACTIONS.copiaRestore = el => {
+ACTIONS.copiaRestore = async el => {
   const c = copiasList().find(x => x.id === el.dataset.id);
-  if (!c || !confirm('¿Volver a los datos del ' + copiaWhen(c) + '?\nLo que tiene ahora se guarda como otra copia.')) return;
+  if (!c || !await pregunta('¿Volver a los datos del ' + copiaWhen(c) + '?\nLo que tiene ahora se guarda como otra copia.', { si: 'Volver' })) return;
   const data = JSON.parse(c.data);
   copiaSave('cambio');
   S = migrate(Object.assign(defaults(), data, { seedV: data.seedV || 1 }));

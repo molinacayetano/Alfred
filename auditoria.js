@@ -117,7 +117,7 @@ async function audFile(file) {
     if (!key) throw new Error('las fechas no caen en ningún mes de Alfred');
     aud = Object.assign(audBuild(rows, key, file.name), { kind: 'personal', unsigned: map.unsigned });
     finTab = 'personal'; render(); audWizStart();
-  } catch (e) { aud = null; alert('No he podido leer el extracto: ' + e.message + '.'); }
+  } catch (e) { aud = null; dice('No he podido leer el extracto: ' + e.message + '.'); }
 }
 Object.assign(ACTIONS, {
   audCancel() { aud = null; render(); },

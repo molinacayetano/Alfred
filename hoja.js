@@ -328,7 +328,7 @@ Object.assign(ACTIONS, {
     navigator.clipboard.writeText(code).then(() => toast('Programa copiado'), manual);
   },
   hojaNow() { hojaStatus = 'Sincronizando…'; render(); hojaSync(); },
-  hojaOff() { if (!confirm('¿Desconectar la hoja? Sus datos se quedan como están.')) return; delete fin().sheet.url; delete fin().sheet.base; save(); render(); }
+  async hojaOff() { if (!await pregunta('¿Desconectar la hoja?\nSus datos se quedan como están.', { si: 'Desconectar' })) return; delete fin().sheet.url; delete fin().sheet.base; save(); render(); }
 });
 FORMS.hojaUrl = fd => {
   const url = String(fd.get('url')).trim();

@@ -259,10 +259,10 @@ function trSaveImport() {
   toast(n + ' movimientos guardados' + (doubts ? ' · ' + doubts + ' sin organizar' : ''));
 }
 // Archivo privado con los saldos y gastos de partida.
-function trLoadSeed(data) {
+async function trLoadSeed(data) {
   const f = fin(), t = trade();
   const diff = Object.entries(data.pots || {}).filter(([k, v]) => TR_POTS[k] && trBal(k) && Math.abs(trBal(k).balance - v) > 0.001);
-  const useFile = !diff.length || confirm('Algunos saldos no coinciden:\n\n' + diff.map(([k, v]) => TR_POTS[k].label + ': Alfred ' + money(trBal(k).balance) + ' · archivo ' + money(v)).join('\n') + '\n\nAceptar: usar los del archivo.\nCancelar: dejar los de Alfred.');
+  const useFile = !diff.length || await pregunta('Algunos saldos no coinciden\n' + diff.map(([k, v]) => TR_POTS[k].label + ': Alfred ' + money(trBal(k).balance) + ' · archivo ' + money(v)).join('\n'), { si: 'Los del archivo', no: 'Los de Alfred' });
   Object.entries(data.pots || {}).forEach(([k, v]) => { if (TR_POTS[k] && (!trBal(k) || useFile)) f.pots[TR_POTS[k].pot] = { balance: v, date: data.since }; });
   t.movs = t.movs.filter(m => m.src !== 'excel')
     .concat((data.movs || []).map((m, i) => ({ id: 'xl' + i, date: null, amount: m.amount, desc: m.desc, pot: m.pot, cat: m.cat, apply: false, src: 'excel' })));
@@ -274,11 +274,11 @@ async function trFile(file) {
     if (/\.json$/i.test(file.name)) {
       const data = JSON.parse(await file.text());
       if (!data || !data.alfredTrade) throw new Error('no es un archivo de Trade Republic');
-      return trLoadSeed(data);
+      return await trLoadSeed(data);
     }
     const sheets = await readSheets(file);
     trStartImport(sheets, file.name);
-  } catch (e) { trImp = null; alert('No he podido leer el archivo: ' + e.message + '.'); }
+  } catch (e) { trImp = null; dice('No he podido leer el archivo: ' + e.message + '.'); }
 }
 
 /* ---------- Pantalla ---------- */
@@ -421,9 +421,9 @@ Object.assign(ACTIONS, {
     const m = trade().movs.find(x => x.id === el.dataset.id);
     openModal('Editar movimiento', movForm(m), fd => { const v = readMov(fd); if (!v) return false; trChange(m, v); save(); render(); });
   },
-  trDel(el) {
+  async trDel(el) {
     const m = trade().movs.find(x => x.id === el.dataset.id);
-    if (!confirm('¿Borrar "' + (m.desc || signed(m.amount)) + '"?' + (m.apply && TR_POTS[m.pot] ? '\nEl saldo se corrige solo.' : ''))) return;
+    if (!await pregunta('¿Borrar «' + (m.desc || signed(m.amount)) + '»?' + (m.apply && TR_POTS[m.pot] ? '\nEl saldo se corrige solo.' : ''), { si: 'Borrar', malo: true })) return;
     trRemove(m); save(); render();
   }
 });

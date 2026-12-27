@@ -34,8 +34,8 @@
 @keyframes et-grow { from { transform: scaleY(0); } }
 #et rect.hit { fill: transparent; cursor: pointer; }
 #et .zero { stroke: color-mix(in srgb, var(--text) 28%, transparent); }
-#et .et-chart text { fill: var(--muted); font-size: 9px; }
-#et .et-chart text.on { fill: var(--text); font-weight: 800; font-size: 11px; }
+#et .et-chart text { fill: var(--muted); font-size: 12px; }
+#et .et-chart text.on { fill: var(--text); font-weight: 800; font-size: 12px; }
 #et .selcol { animation: et-fade .35s ease-out; }
 #et .selcol.flat { fill: var(--muted); opacity: .22; }
 @keyframes et-fade { from { opacity: 0; } }
@@ -60,7 +60,7 @@
 #et .et-cmp span { color: var(--muted); font-size: 12.5px; }
 #et .et-cmp b { text-align: right; font-size: 14px; min-width: 0; }
 #et .et-cmp.head { border: 0; }
-#et .et-cmp.head b { font-size: 10.5px; overflow-wrap: anywhere; }
+#et .et-cmp.head b { font-size: 12px; overflow-wrap: anywhere; }
 #et .et-in { animation: et-up .45s cubic-bezier(.2,.9,.3,1.2) backwards; }
 @keyframes et-up { from { opacity: 0; transform: translateY(18px) scale(.97); } }
 /* Al volver a pintar no se mueve nada, salvo lo que se acaba de abrir */

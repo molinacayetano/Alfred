@@ -15,7 +15,7 @@
 @keyframes an-pop { from { transform: scale(.6) rotate(-25deg); } }
 .an-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; }
 .an-name { flex: 1; min-width: 0; text-align: left; font: inherit; color: var(--text); background: none; border: 0; padding: 0; }
-.an-name small { display: block; color: var(--muted); font-size: 11.5px; }
+.an-name small { display: block; color: var(--muted); font-size: 12px; }
 button.an-name { cursor: pointer; }
 .an-name.sub { font-size: 12px; color: var(--muted); }
 .an-dots { display: flex; align-items: center; }
@@ -69,11 +69,11 @@ button.pt { cursor: pointer; }
 @keyframes ct-wave { to { transform: translateX(24px); } }
 @keyframes ct-rise { from { height: 0; } }
 .ct-jar span, .ct-jar b, .ct-jar small { position: relative; text-shadow: 0 1px 6px rgba(0,0,0,.65); text-align: center; }
-.ct-jar span { font-size: 22px; } .ct-jar b { font-size: 15px; white-space: nowrap; } .ct-jar small { font-size: 10.5px; line-height: 1.2; }
+.ct-jar span { font-size: 22px; } .ct-jar b { font-size: 15px; white-space: nowrap; } .ct-jar small { font-size: 12px; line-height: 1.2; }
 .ct-big { font-size: 26px; font-weight: 800; }
 .gcurve { touch-action: pan-y; cursor: crosshair; }
 .gcurve svg { width: 100%; display: block; overflow: visible; }
-.gcurve text { fill: var(--warn); font-size: 9px; }
+.gcurve text { fill: var(--warn); font-size: 12px; }
 .gcurve .bud { stroke: var(--warn); stroke-dasharray: 5 4; }
 .gcurve .ln { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; animation: ct-ln 1.8s ease-out .2s backwards; }
 @keyframes ct-ln { from { stroke-dashoffset: 1; } }
@@ -102,7 +102,7 @@ button.pt { cursor: pointer; }
 .bk-ring .bg { stroke: color-mix(in srgb, var(--text) 9%, transparent); }
 .bk-ring .v { transition: stroke-dasharray .9s cubic-bezier(.3,1.3,.5,1); filter: drop-shadow(0 0 6px currentColor); }
 .bk-ring b { position: absolute; inset: 0; display: grid; place-content: center; font-size: 22px; }
-.bk-ring b small { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
+.bk-ring b small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
 .bk-scan { position: relative; height: 120px; overflow: hidden; }
 .bk-scan i { display: block; height: 9px; border-radius: 9px; background: color-mix(in srgb, var(--text) 10%, transparent); margin: 11px 0; }
 .bk-scan::after { content: ""; position: absolute; left: 0; right: 0; height: 34px; background: linear-gradient(transparent, color-mix(in srgb, var(--teal) 45%, transparent), transparent); animation: bk-scan 1s ease-in-out infinite alternate; }

@@ -204,6 +204,7 @@ function recModal(r, key) {
   openModal(r ? 'Gasto que se repite' : 'Nuevo gasto que se repite',
     field('Nombre', inp('name', cur.name, 'required')) + amountField(amtText(cur.amount, cur.formula)) + recField(cur.every) +
     field(r ? 'Próxima vez' : 'Primera vez', inp('start', r ? recNext(r) : key, 'type="month" required')) +
+    field('Día del cobro (opcional)', inp('dia', cur.dia || '', 'type="number" min="1" max="31" inputmode="numeric" placeholder="Ej.: 5"'), 'Así verá qué se cobra cada semana.') +
     field('Tipo', '<select class="input" name="kind"><option value="libre"' + (cur.kind !== 'fijo' ? ' selected' : '') + '>Variable o libre</option><option value="fijo"' + (cur.kind === 'fijo' ? ' selected' : '') + '>Fijo</option></select>') +
     field('Categoría', '<select class="input" name="group"><option value="">Normal</option>' + expGroups().concat(expGroups().includes('Coche') ? [] : ['Coche']).map(g => '<option value="' + esc(g) + '"' + (cur.group === g ? ' selected' : '') + '>' + esc(g) + '</option>').join('') + '</select>'), fd => {
     const raw = fd.get('amount'), name = String(fd.get('name')).trim(), every = recRead(fd), start = String(fd.get('start'));
@@ -218,15 +219,16 @@ function recModal(r, key) {
       recCopy(x, data);
       Object.entries(fin().months).forEach(([k, m]) => { if (k >= nowKey()) m.expenses.filter(e => e.rec === x.id).forEach(e => recCopy(e, data)); });
     }
+    const dia = Math.round(Number(fd.get('dia'))); if (dia >= 1 && dia <= 31) x.dia = dia; else delete x.dia;
     recApply(); save(); render(); toast('Guardado');
   }, 'Guardar');
 }
 Object.assign(ACTIONS, {
   recAdd(el) { recModal(null, el.dataset.key); },
   recEdit(el) { recModal(recList().find(r => r.id === el.dataset.id)); },
-  recDel(el) {
+  async recDel(el) {
     const r = recList().find(x => x.id === el.dataset.id);
-    if (!confirm('¿Dejar de repetir «' + r.name + '»? Lo ya apuntado hasta este mes se queda.')) return;
+    if (!await pregunta('¿Dejar de repetir «' + r.name + '»?\nLo ya apuntado hasta este mes se queda.', { si: 'Dejar de repetir' })) return;
     recStop(r.id, nowKey()); save(); render(); toast('Ya no se repite');
   }
 });

@@ -118,7 +118,7 @@ Object.assign(ACTIONS, {
     if (!invScript) { toast('Aún estoy cargando el programa, pulse otra vez'); return; }
     navigator.clipboard.writeText(invScript.replace('__CLAVE__', invKey())).then(() => toast('Programa copiado'), () => toast('No he podido copiarlo'));
   },
-  invOff() { if (confirm('¿Desconectar eToro de Alfred?')) { const c = invC(); delete c.url; delete c.data; delete c.checked; save(); render(); } }
+  async invOff() { if (await pregunta('¿Desconectar eToro de Alfred?', { si: 'Desconectar' })) { const c = invC(); delete c.url; delete c.data; delete c.checked; save(); render(); } }
 });
 fetch('etoro.txt').then(r => r.text()).then(t => { invScript = t; }).catch(() => {});
 if (invC().url && invC().checked !== today()) setTimeout(invSync, 4000);

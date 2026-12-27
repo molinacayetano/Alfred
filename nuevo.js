@@ -23,7 +23,7 @@
     let out = '';
     for (let i = 6; i >= 0; i--) {
       const d = addDays(date, -i), on = hDone(h, d), part = !on && h.type === 'number' && Number(hVal(h, d)) > 0;
-      const cls = 'pt' + (i ? '' : ' hoy') + (on ? ' on' : part ? ' half' : '') + (habitActive(h, d) ? '' : ' no');
+      const cls = 'pt' + (!on && typeof V !== 'undefined' && V.libre && V.libre(h, d) ? ' libre' : '') + (i ? '' : ' hoy') + (on ? ' on' : part ? ' half' : '') + (habitActive(h, d) ? '' : ' no');
       out += habitActive(h, d) && d <= today()
         ? '<button class="' + cls + '" data-act="toggleHabit"' + ids(h, d) + ' aria-label="' + esc(h.name) + ', ' + fmtShort(d) + '"><i></i></button>'
         : '<span class="' + cls + '"><i></i></span>';
@@ -49,13 +49,10 @@
     const d = selDay(), past = d !== today(), hs = S.habits.filter(h => habitActive(h, d));
     let html = '<header class="page-head head-row"><div><div class="date">Hábitos</div><h1>Sus costumbres</h1></div><button class="btn" data-act="newHabit">+ Nuevo hábito</button></header><div class="grid">';
     if (!S.habits.length) return html + '<section class="card wide"><div class="empty">Aún no hay hábitos. Cree el primero.</div></section></div>';
-    html += '<section class="card' + (past ? ' c-past' : '') + '"><h3>Hábitos de ' + dayName(d) + '</h3><div class="day-nav"><button class="btn small ghost" data-act="habShift" data-d="-1">‹ Día anterior</button><b>' + fmtLong(d) + '</b><button class="btn small ghost" data-act="habShift" data-d="1"' + (past ? '' : ' disabled') + '>Siguiente ›</button></div>' +
-      (past ? '<p class="note warn-note">Está corrigiendo un día pasado. <button class="link" data-act="habToday">Volver a hoy</button></p>' : '') +
-      (hs.length ? ringRow(hs, d) + hs.map(h => qty(h, d) ? '<div class="an-name sub">' + esc(h.name) + '</div>' + qty(h, d) : '').join('') : '<div class="empty">Ese día no toca ningún hábito.</div>') + '</section>';
     html += '<section class="card"><h3>Historial</h3>' + S.habits.map(h =>
       '<div class="an-item" style="--c:' + color(h) + '"><div class="an-row"><button class="an-name" data-act="histOpen" data-id="' + h.id + '">' + esc(h.name) + '<small>🔥 ' + streak(h) + ' · ' + pctLast(h, 30) + ' %</small></button><span class="an-dots">' + dots(h, d) + '</span></div>' +
       (openHeat === h.id ? '<div class="an-more"><small>' + daysTxt(h) + (h.type === 'number' ? ' · meta ' + num(h.goal) + ' ' + esc(h.unit) : '') + '</small>' + heatmap(h) + '<div class="btn-row"><button class="btn small ghost" data-act="editHabit" data-id="' + h.id + '">✎ Editar</button><button class="btn small ghost" data-act="delHabit" data-id="' + h.id + '">× Borrar</button></div></div>' : '') + '</div>').join('') +
-      '<p class="note">Toque un punto para corregir ese día. Toque el nombre para ver más.</p></section>';
+      '<p class="note">Toque un punto para corregir ese día. Toque el nombre para ver más. Un día libre cada siete no rompe la racha: sale con borde.</p></section>';
     return html + habitMonthCard() + '</div>';
   };
 
@@ -154,6 +151,8 @@
     return '<div class="ct-wallet">' + cards.map((c, i) => '<button class="wc" data-act="cartera" data-i="' + i + '" style="background:' + c[3] + '"><small>' + c[0] + '</small><b>' + c[1] + '</b><small>' + c[2] + '</small><em></em></button>').join('') + '</div>' +
       '<div id="ctDet">' + detail(key) + '</div>' + curveCard(key);
   };
+  // Lo que usan las pantallas nuevas (vivo.js y dinero2.js)
+  window.CT = { detalle: (i, key) => { front = i; return detail(key); }, trInfo, curva: curveCard, cara: face, color, puntos: dots, cantidad: qty };
   function layWallet() {
     const els = $$('.ct-wallet .wc'); if (!els.length) return;
     [0, 1, 2, 3].filter(i => i !== front).concat(front).forEach((i, k) => { els[i].style.top = k * 50 + 'px'; els[i].style.zIndex = k + 1; els[i].style.transform = 'scale(' + (1 - (3 - k) * .04) + ')'; els[i].classList.toggle('front', k === 3); });
@@ -193,7 +192,8 @@
     ACTIONS[act] = (el, e) => {
       const h = habitById(el.dataset.id), d = el.dataset.date, was = hDone(h, d);
       just = { id: h.id, date: d, on: () => !was && hDone(h, d) };
-      orig(el, e); just = null;
+      const p = orig(el, e);
+      if (p && p.then) p.finally(() => { just = null; }); else just = null;
     };
   }
   function calm() {

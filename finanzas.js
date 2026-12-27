@@ -193,13 +193,13 @@ const spendRows = (key, list) => {
   return groupRows('sem' + key, list, s => s.cat || 'Sin categoría', s => s.amount, one);
 };
 const uniqCats = extra => { const c = fin().cats; return extra && !c.includes(extra) ? c.concat(extra) : c; };
-document.addEventListener('change', e => {
+document.addEventListener('change', async e => {
   const el = e.target;
   if (!el.classList || !el.classList.contains('rowcat')) return;
   const s = byId(fin().months[el.dataset.key].spends, el.dataset.id);
   let c = el.value;
   if (c === '__new') {
-    c = (prompt('Nombre de la nueva categoría') || '').trim();
+    c = (await escribe('Nombre de la nueva categoría') || '').trim();
     if (c) { c = c.charAt(0).toUpperCase() + c.slice(1); if (!fin().cats.includes(c)) fin().cats.push(c); }
   }
   if (c) { s.cat = c; save(); }
@@ -805,11 +805,11 @@ Object.assign(ACTIONS, {
     toast(a.done.added ? 'Hecho. ' + a.name + ': ' + money(p.balance) : counts && !p ? 'Hecho. Sin saldo en ' + a.name + ': no sumo nada.' : 'Hecho');
   },
   finCatDel(el) { fin().cats = fin().cats.filter(c => c !== el.dataset.name); save(); render(); },
-  finDel(el) {
+  async finDel(el) {
     const m = fin().months[el.dataset.key], l = el.dataset.list;
     const list = l === 'extra' ? m.extra.items : m[l];
     const it = byId(list, el.dataset.id);
-    if (!confirm('¿Borrar "' + (it.name || it.note || money(it.amount)) + '"?')) return;
+    if (!await pregunta('¿Borrar «' + (it.name || it.note || money(it.amount)) + '»?', { si: 'Borrar', malo: true })) return;
     list.splice(list.indexOf(it), 1); if (l === 'alloc' && it.name === 'Gasto semanal') m.weekBudget = 0; save(); render();
   },
   finSalary(el) { const m = fin().months[el.dataset.key]; amountModal('Sueldo del mes', { amount: m.salary, formula: m.salaryFormula }, false, (a, n, fx) => { put(m, a, fx, 'salary', 'salaryFormula'); }); },
@@ -820,9 +820,9 @@ Object.assign(ACTIONS, {
   finView(el) { finView = el.dataset.v; finPick = null; render(); },
   finPick(el) { finPick = { v: el.dataset.v }; render(); },
   finPickMore() { finPick.det = !finPick.det; render(); },
-  finDelSpend(el) {
+  async finDelSpend(el) {
     const m = fin().months[el.dataset.key], s = byId(m.spends, el.dataset.id);
-    if (!confirm('¿Quitar este gasto de ' + money(s.amount) + '?')) return;
+    if (!await pregunta('¿Quitar este gasto de ' + money(s.amount) + '?', { si: 'Quitar', malo: true })) return;
     m.spends.splice(m.spends.indexOf(s), 1); closeModal(); save(); render(); toast('Gasto quitado');
   },
   finEditSpend(el) { spendModal(el.dataset.key, byId(fin().months[el.dataset.key].spends, el.dataset.id)); },

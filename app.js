@@ -746,6 +746,15 @@ const numOrNull = v => (v === '' || v == null ? null : Number(v));
 /* =========================================================
    Acciones (clics)
    ========================================================= */
+// Guarda los km. Si son menos, o muchos más de golpe, pregunta antes.
+async function guardaKm(km) {
+  const antes = S.car.km;
+  if (antes != null && km < antes && !await pregunta('Es menos que lo apuntado (' + num(antes) + ' km).\n¿Guardar igualmente?', { si: 'Guardar' })) return false;
+  if (antes != null && km - antes > 20000 && !await pregunta('Son ' + num(km - antes) + ' km más de golpe.\n¿Está bien?', { si: 'Está bien' })) return false;
+  S.car.km = km; S.car.kmLog.push({ date: today(), km }); save(); render();
+  toast(antes != null && km > antes ? 'Ha hecho ' + num(km - antes) + ' km más.' : 'Km guardados');
+  return true;
+}
 const ACTIONS = {
   closeModal,
   hoyMore() { hoyMore = !hoyMore; render(); },
@@ -761,10 +770,10 @@ const ACTIONS = {
     setHVal(h, d, v); render();
   },
   habitSet(el) { ACTIONS.cellHabit(el); },
-  cellHabit(el) {
+  async cellHabit(el) {
     const h = habitById(el.dataset.id); const d = el.dataset.date;
     if (h.type === 'number') {
-      const v = prompt(h.name + ' — ' + fmtShort(d) + '\n¿Cuántos ' + h.unit + '?', Number(hVal(h, d)) || 0);
+      const v = await escribe(h.name + ', ' + fmtShort(d) + '\n¿Cuántos ' + h.unit + '?', num(Number(hVal(h, d)) || 0), { numero: true });
       if (v === null) return;
       setHVal(h, d, Math.max(0, Number(v.replace(/[.\s]/g, '').replace(',', '.')) || 0));
     } else setHVal(h, d, !hDone(h, d));
@@ -780,9 +789,9 @@ const ACTIONS = {
     const h = habitById(el.dataset.id);
     openModal('Editar hábito', habitForm(h), fd => { Object.assign(h, readHabit(fd)); save(); render(); });
   },
-  delHabit(el) {
+  async delHabit(el) {
     const h = habitById(el.dataset.id);
-    if (!confirm('¿Borrar el hábito "' + h.name + '" y todo su historial?')) return;
+    if (!await pregunta('¿Borrar el hábito «' + h.name + '» y todo su historial?', { si: 'Borrar', malo: true })) return;
     S.habits = S.habits.filter(x => x !== h);
     Object.values(S.habitLog).forEach(day => delete day[h.id]);
     save(); render();
@@ -817,14 +826,14 @@ const ACTIONS = {
     const f = S.fechas.find(x => x.id === el.dataset.id);
     openModal('Editar fecha', fechaForm(f), fd => { const n = readFecha(fd); if (!n.name || n.md.length !== 5) return false; Object.assign(f, n); save(); render(); });
   },
-  delFecha(el) {
+  async delFecha(el) {
     const f = S.fechas.find(x => x.id === el.dataset.id);
-    if (!confirm('¿Borrar "' + f.name + '"?')) return;
+    if (!await pregunta('¿Borrar «' + f.name + '»?', { si: 'Borrar', malo: true })) return;
     S.fechas = S.fechas.filter(x => x !== f); save(); render();
   },
-  addIdea(el) {
+  async addIdea(el) {
     const f = S.fechas.find(x => x.id === el.dataset.id);
-    const v = prompt('Idea de regalo para ' + f.name + ':');
+    const v = await escribe('Idea de regalo para ' + f.name);
     if (v && v.trim()) { f.ideas.push(v.trim()); save(); render(); }
   },
   delIdea(el) {
@@ -846,8 +855,7 @@ const ACTIONS = {
       fd => {
         const km = Math.round(Number(fd.get('km')));
         if (!(km > 0)) return false;
-        if (S.car.km != null && km < S.car.km && !confirm('Es menos que lo apuntado (' + num(S.car.km) + ' km). ¿Guardar igualmente?')) return false;
-        S.car.km = km; S.car.kmLog.push({ date: today(), km }); save(); render(); toast('Km guardados');
+        guardaKm(km);
       });
   },
   carDone(el) {
@@ -884,9 +892,9 @@ const ACTIONS = {
       save(); render();
     });
   },
-  carDel(el) {
+  async carDel(el) {
     const it = S.car.items.find(x => x.id === el.dataset.id);
-    if (!confirm('¿Borrar "' + it.name + '"?')) return;
+    if (!await pregunta('¿Borrar «' + it.name + '»?', { si: 'Borrar', malo: true })) return;
     S.car.items = S.car.items.filter(x => x !== it); save(); render();
   },
   newExpense() {
@@ -911,9 +919,9 @@ const ACTIONS = {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     toast('Copia descargada');
   },
-  resetAll() {
-    if (!confirm('¿Seguro? Se borrarán TODOS los datos de Alfred en este navegador.')) return;
-    if (!confirm('Última oportunidad. ¿Borrar todo?')) return;
+  async resetAll() {
+    if (!await pregunta('¿Borrar todo?\nSe borrarán TODOS los datos de Alfred en este navegador.', { si: 'Borrar', malo: true })) return;
+    if (!await pregunta('Última oportunidad. ¿Borrar todo?', { si: 'Borrar todo', malo: true })) return;
     S = defaults(); save(); render(); toast('Empezamos de cero');
   }
 };
@@ -942,8 +950,7 @@ const FORMS = {
   km(fd) {
     const km = Math.round(Number(fd.get('km')));
     if (!(km >= 0)) return;
-    if (S.car.km != null && km < S.car.km && !confirm('Es menos que lo apuntado (' + num(S.car.km) + ' km). ¿Guardar igualmente?')) return;
-    S.car.km = km; S.car.kmLog.push({ date: today(), km }); save(); render(); toast('Km guardados');
+    guardaKm(km);
   },
   weekly(fd) {
     const w = Math.max(0, Math.round(Number(fd.get('weekly')) || 0));
@@ -977,13 +984,13 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal()
 document.addEventListener('change', e => {
   if (e.target.id !== 'importFile' || !e.target.files[0]) return;
   const reader = new FileReader();
-  reader.onload = () => {
+  reader.onload = async () => {
     try {
       const data = JSON.parse(reader.result);
       if (!data || !Array.isArray(data.habits) || !data.car) throw new Error('formato');
-      if (!confirm('¿Sustituir los datos actuales por los de la copia?')) return;
+      if (!await pregunta('¿Sustituir los datos actuales por los de la copia?', { si: 'Sustituir', malo: true })) return;
       S = migrate(Object.assign(defaults(), data, { seedV: data.seedV || 1 })); save(); render(); toast('Copia restaurada');
-    } catch (err) { alert('Ese archivo no parece una copia de Alfred.'); }
+    } catch (err) { dice('Ese archivo no parece una copia de Alfred.'); }
   };
   reader.readAsText(e.target.files[0]);
 });

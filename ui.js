@@ -106,8 +106,7 @@ function renderCocheNew() {
   const car = S.car, p = fin().pots['Emergencias / coche'];
   const up = carUpcoming(), costs = carCosts(expYear), total = sum(costs, c => c.amount), pend = carPending();
   return '<header class="page-head"><div class="date">Coche</div><h1>' + esc(car.name) + '</h1></header><div class="hoy">' +
-    '<div class="two"><button class="card" data-act="carKm"><small>Kilómetros</small><b>' + (car.km == null ? '—' : num(car.km)) + '</b><small class="link">Actualizar ›</small></button>' +
-    '<div class="card"><small>Ahorro del coche</small><b>' + (p ? money(p.balance) : '—') + '</b><small>en Trade Republic</small></div></div>' +
+    '<div data-pz="coche"></div><div class="vk v-hue" style="' + COLOR.W('aho') + '"><span>Ahorro del coche</span><b>' + (p ? money(p.balance) : '—') + '</b></div>' +
     pend.map(e => '<section class="card pend-card"><h3>Por decidir · escrito en su hoja</h3><div class="row"><span class="label">' + esc(e.note || e.cat) + '</span><span class="meta">' + money(e.amount) + '</span></div><p class="note">¿De dónde sale?</p><div class="btn-row"><button class="btn small" data-act="carSrc" data-id="' + e.id + '" data-s="fijos">Fijos y variables</button><button class="btn small" data-act="carSrc" data-id="' + e.id + '" data-s="tr">Trade Republic</button></div></section>').join('') +
     '<section class="card"><h3>Lo próximo</h3>' + (up.length ? up.slice(0, carAll ? 99 : 3).map(x => '<div class="nx lv' + x.lv + '"><span class="ic">' + ico(x.icon, 22) + '</span><div class="t"><div><span>' + esc(x.name) + '</span><em>' + x.txt + '</em></div><span class="bar"><b style="width:' + Math.max(3, x.pct) + '%"></b></span></div></div>').join('') +
       '<p class="lv-key"><i class="lv0"></i>Bien <i class="lv1"></i>Se acerca <i class="lv2"></i>Ya toca</p>' + (up.length > 3 ? '<button class="btn ghost wide-btn" data-act="carAll">' + (carAll ? 'Ver menos' : 'Ver todo') + '</button>' : '')
@@ -140,6 +139,7 @@ const QUESTIONS = [
   ['¿Cuánto tengo en Amazon?', /amazon/i, () => { const p = fin().pots.Amazon; return p ? 'En Amazon hay ' + money(p.balance) + '.' : 'No tengo ese saldo.'; }],
   ['¿Qué tengo pendiente?', /pendiente/i, () => { const l = S.tasks.filter(x => !x.done).sort(taskSort).slice(0, 8); return l.length ? 'Pendiente: ' + l.map(x => x.text).join(', ') + '.' : 'Nada pendiente.'; }]
 ];
+const SUELTA = '<button type="button" class="btn ghost wide-btn" data-act="dictarAbre">Soltar varias cosas a la vez</button>';
 function plusBody() {
   const p = plus;
   const input = (f, ph, extra) => '<input class="input" data-plus-f="' + f + '" value="' + esc(p[f]) + '" placeholder="' + ph + '" autocomplete="off" ' + (extra || '') + '>';
@@ -157,14 +157,14 @@ function plusBody() {
     h += '<div class="plus-amt">' + moneyInput('amount', p.amount, 'data-plus-f="amount" placeholder="¿Cuánto?"') + '</div><p class="lbl">Toque su categoría y queda guardado</p>' +
       '<div class="chips">' + fin().cats.map(c => '<button type="button" class="chip" data-act="plusSpend" data-c="' + esc(c) + '">' + esc(c) + '</button>').join('') +
       '<button type="button" class="chip dashed" data-act="plusNewCat">+ Nueva categoría</button></div>' +
-      '<button type="button" class="btn ghost wide-btn" data-act="bizum">Me han hecho un Bizum</button>';
+      '<button type="button" class="btn ghost wide-btn" data-act="bizum">Me han hecho un Bizum</button>' + SUELTA;
   } else if (p.kind === 'Preguntar') {
     h += (p.ans ? '<div class="ans">' + esc(p.ans) + '</div>' : '') +
       '<div class="chips">' + QUESTIONS.map((q, i) => '<button type="button" class="chip" data-act="plusAsk" data-i="' + i + '">' + q[0] + '</button>').join('') + '</div>' +
       '<p class="lbl">O dígame qué hago</p><form class="quick cmd" data-form="plusCmd"><button type="button" class="btn mic" data-act="mic" title="Hablar">🎤</button><input name="text" id="cmdText" placeholder="Escriba o hable" autocomplete="off"><button class="btn">Enviar</button></form>';
   } else {
     h += '<form data-form="plusTitle">' + input('title', p.kind === 'Tarea' ? '¿Qué tiene que hacer?' : '¿Qué cita es?') + '<div class="btn-row end">' +
-      (p.kind === 'Tarea' ? '<button type="button" class="btn ghost" data-act="plusSave">Guardar ya</button>' : '') + '<button class="btn">Siguiente ›</button></div></form>';
+      (p.kind === 'Tarea' ? '<button type="button" class="btn ghost" data-act="plusSave">Guardar ya</button>' : '') + '<button class="btn">Siguiente ›</button></div></form>' + SUELTA;
   }
   return h;
 }
@@ -215,10 +215,10 @@ Object.assign(ACTIONS, {
   plusBack() { plus.step = 1; plusDraw(); },
   plusSave() { plusSaveTask(); },
   plusAsk(el) { plus.ans = QUESTIONS[el.dataset.i][2](); plusDraw(); },
-  plusNewCat() {
+  async plusNewCat() {
     plus.amount = document.querySelector('#plus [data-plus-f="amount"]').value;
-    let c = (prompt('Nombre de la nueva categoría') || '').trim();
-    if (!c) return;
+    let c = (await escribe('Nombre de la nueva categoría') || '').trim();
+    if (!c || !plus) return;
     c = c.charAt(0).toUpperCase() + c.slice(1);
     if (!fin().cats.some(x => x.toLowerCase() === c.toLowerCase())) { fin().cats.push(c); save(); }
     plusDraw();

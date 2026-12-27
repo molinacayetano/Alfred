@@ -280,7 +280,7 @@ Object.assign(ACTIONS, {
   },
   cuNow() { cuStatus = 'Sincronizando…'; render(); cuSync(); },
   cuRate() { cuRate(true).then(() => { cuApplyPot(); cuSave(); render(); }); },
-  cuOff() { if (!confirm('¿Desconectar la hoja? Sus datos se quedan como están.')) return; const c = cuC(); delete c.url; delete c.base; cuSave(); render(); },
+  async cuOff() { if (!await pregunta('¿Desconectar la hoja?\nSus datos se quedan como están.', { si: 'Desconectar' })) return; const c = cuC(); delete c.url; delete c.base; cuSave(); render(); },
   cuEdit(el) {
     const x = (cuC().amazon || []).find(a => a.fila === Number(el.dataset.f)); if (!x) return;
     openModal(x.name, '<div class="field-row">' + field('Euros', moneyInput('eur', x.eur == null ? '' : String(x.eur).replace('.', ','), x.lockE ? 'disabled' : '')) + field('Dólares', moneyInput('usd', x.usd == null ? '' : String(x.usd).replace('.', ','), x.lockU ? 'disabled' : '')) + '</div>' +

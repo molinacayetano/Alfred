@@ -120,7 +120,7 @@
   render = function () {
     base();
     const view = document.getElementById('view'), v = currentView();
-    if (v === 'dia') { const h = $('.hoy', view); if (h) h.insertAdjacentHTML('beforeend', heatCard() + radarCard()); }
+    if (v === 'anio') { const h = $('.hoy', view); if (h) h.insertAdjacentHTML('beforeend', heatCard() + radarCard()); }
     if (v === 'finanzas') { const tiles = $('.fin-tiles', view); if (tiles) tiles.insertAdjacentHTML('beforebegin', stack()); }
     lay(); water(); pill();
     const key = location.hash + '|' + (typeof finSec !== 'undefined' ? finSec + finMode + finTab : '');
