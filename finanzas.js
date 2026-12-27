@@ -376,7 +376,7 @@ function expenseCard(key, m) {
   const block = (kind, title, grp) => {
     const list = m.expenses.filter(e => grp ? e.group === grp : !e.group && e.kind === kind);
     return groupHead(title, money(sum(list, e => e.amount))) +
-      (list.length ? groupRows('exp' + key + title, list, e => e.name, e => e.amount, e => '<div class="row"><span class="label" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '">' + esc(e.name) + sumSub(e) + (e.back && e.back.length ? '<small class="sub">' + esc(backText(e)) + '</small>' : '') + '</span>' +
+      (list.length ? groupRows('exp' + key + title, list, e => e.name, e => e.amount, e => '<div class="row"><span class="label" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '">' + esc(e.name) + sumSub(e) + recNote(e) + (e.back && e.back.length ? '<small class="sub">' + esc(backText(e)) + '</small>' : '') + '</span>' +
         '<span class="meta editable" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '" title="Editar importe">' + money(e.amount) + '</span>' + addBtn('expenses', e.id, key) + '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="expenses" data-id="' + e.id + '">×</button></div>') : '<div class="empty">Nada.</div>');
   };
   return '<section class="card c-exp"><h3>Gastos fijos y libres <span class="count">' + money(totals(m).list) + '</span></h3>' +
@@ -838,11 +838,11 @@ Object.assign(ACTIONS, {
   finAddAlloc(el) { const m = fin().months[el.dataset.key]; amountModal('Nuevo apartado', {}, true, (v, n, fx) => { const a = { id: uid(), where: '', name: n }; put(a, v, fx); m.alloc.push(a); syncWeekly(m); }); },
   finEditExp(el) {
     const m = fin().months[el.dataset.key], e = byId(m.expenses, el.dataset.id);
-    openModal('Editar gasto', expForm(e), fd => readExp(fd, e));
+    openModal('Editar gasto', expForm(e), fd => readExp(fd, e, el.dataset.key));
   },
   finAddExp(el) {
     const m = fin().months[el.dataset.key];
-    openModal('Nuevo gasto', expForm({ kind: 'libre' }), fd => { const e = { id: uid() }; if (readExp(fd, e) === false) return false; m.expenses.push(e); save(); render(); });
+    openModal('Nuevo gasto', expForm({ kind: 'libre' }), fd => { const e = { id: uid() }; if (readExp(fd, e) === false) return false; m.expenses.push(e); recSave(e, recRead(fd), 0, el.dataset.key); recApply(); save(); render(); });
   },
   finEditExtra(el) { const m = fin().months[el.dataset.key], i = byId(m.extra.items, el.dataset.id); amountModal('Paga extra', i, true, (v, n, fx, fd) => { put(i, v, fx); i.name = n; i.dest = String(fd.get('dest') || ''); }, destField(destOf(i))); },
   finAddExtra(el) { const m = fin().months[el.dataset.key]; amountModal('Paga extra', {}, true, (v, n, fx, fd) => { const i = { id: uid(), name: n, dest: String(fd.get('dest') || '') }; if (!i.dest) delete i.dest; put(i, v, fx); m.extra.items.push(i); }, destField('')); },
@@ -886,16 +886,16 @@ Object.assign(ACTIONS, {
         (fin().noteRules || []).forEach(r => { if (next > r.after && (c.note || '').includes(r.match)) c.note = r.text; });
         return c;
       });
-      fin().months[next] = { salary: prev.salary, alloc, expenses: prev.expenses.filter(e => e.kind === 'fijo').map(e => Object.assign({}, e, { id: uid() })),
+      fin().months[next] = { salary: prev.salary, alloc, expenses: prev.expenses.filter(e => e.kind === 'fijo' && !e.rec && !e.norep).map(e => { const c = Object.assign({}, e, { id: uid() }); delete c.date; delete c.back; return c; }),
         weekBudget: prev.weekBudget, weeks, spends: [], carry: fd.get('carry') ? leftover : 0, restAdj: 0, extra: null };
-      finSel = next; finWeek = null; save(); render(); toast('Mes creado');
+      recApply(); finSel = next; finWeek = null; save(); render(); toast('Mes creado');
     }, 'Crear');
   }
 });
 const expGroups = () => { const o = []; Object.values(fin().months).forEach(mm => mm.expenses.forEach(e => { if (e.group && !o.includes(e.group)) o.push(e.group); })); return o; };
 function expForm(e) {
   return field('Nombre', inp('name', e.name, 'required')) + amountField(amtText(e.amount, e.formula)) +
-    field('Tipo', '<select class="input" name="kind"><option value="fijo"' + (e.kind === 'fijo' ? ' selected' : '') + '>Fijo (se copia cada mes)</option><option value="libre"' + (e.kind !== 'fijo' ? ' selected' : '') + '>Variable o libre</option></select>') +
+    field('Tipo', '<select class="input" name="kind"><option value="fijo"' + (e.kind === 'fijo' ? ' selected' : '') + '>Fijo</option><option value="libre"' + (e.kind !== 'fijo' ? ' selected' : '') + '>Variable o libre</option></select>') + recField(recDefault(e)) + '<input type="hidden" name="was" value="' + recDefault(e) + '">' +
     field('Categoría', '<select class="input" name="group"><option value="">Normal (Fijos o Variables)</option>' + expGroups().map(g => '<option value="' + esc(g) + '"' + (e.group === g ? ' selected' : '') + '>' + esc(g) + '</option>').join('') + '</select>' + inp('newgroup', '', 'placeholder="o escriba una categoría nueva: Ocio, Casa…"'));
 }
 function spendModal(key, s, isNew) {
@@ -919,10 +919,10 @@ function spendModal(key, s, isNew) {
     finWeek = week; save(); render(); toast('Guardado');
   });
 }
-function readExp(fd, e) {
+function readExp(fd, e, key) {
   const raw = fd.get('amount'); if (isNaN(evalAmt(raw))) { toast('Importe no válido'); return false; }
   setAmount(e, raw); e.name = String(fd.get('name')).trim(); e.kind = fd.get('kind'); const ng = String(fd.get('newgroup') || '').trim(), gr = ng || fd.get('group'); if (gr) e.group = gr; else delete e.group;
-  if (e.name) { save(); render(); }
+  if (e.name && key) { recSave(e, recRead(fd), recWas(fd), key); save(); render(); }
 }
 FORMS.spend = (fd, form) => {
   const m = fin().months[form.dataset.key], raw = fd.get('amount');

@@ -821,7 +821,6 @@ html[data-tema="negro"] { --lv0: #8DB590; --lv1: #D3A762; --lv2: #E06E78; }
 .bags div { background: var(--card2); border-radius: 12px; padding: 8px; text-align: center; }
 .bags small { display: block; font-size: 12px; color: var(--muted); }
 .bags b { font-family: var(--mono); font-size: 16px; }
-.hist { max-height: 320px; overflow-y: auto; }
 
 .big-donut.picked circle[data-seg]:not(.on) { opacity: .25; }
 .big-donut circle[data-seg] { transition: opacity .15s, stroke-width .15s; }
@@ -869,3 +868,4 @@ html[data-tema="negro"] .chip.on, html[data-tema="negro"] .week button.on, html[
 .plus-sheet .plus-amt .input { margin-bottom: 0; }
 .plus-amt { margin-bottom: 12px; }
 .field .cat-pick { flex: none; }
+.field select + .input { margin-top: 8px; }

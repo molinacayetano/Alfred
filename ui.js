@@ -242,6 +242,8 @@ document.querySelectorAll('[data-view]').forEach(a => { const s = a.querySelecto
 // Rachas y mes completo pertenecen a «Hábitos y agenda».
 const renderBase = render;
 render = function () {
+  if (S.hist) { delete S.hist; save(); }
+  if (S.finance && recApply()) save();
   renderBase();
   const v = currentView();
   if (v === 'habitos' || v === 'agenda') document.querySelectorAll('[data-view="dia"]').forEach(a => a.classList.add('active'));

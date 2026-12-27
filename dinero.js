@@ -1,6 +1,6 @@
 'use strict';
 /* =========================================================
-   Alfred — Gastos del coche, traspasos y cambios de 7 días
+   Alfred — Gastos del coche, traspasos, repetidos, grupos y Bizums
    ========================================================= */
 
 /* ---------- Gastos del coche, vengan de donde vengan ---------- */
@@ -95,116 +95,141 @@ function moveCard(key) {
 FORMS.move = (fd, form) => {
   const err = moveMoney(form.dataset.key, fd.get('from'), fd.get('to'), evalAmt(fd.get('amount')));
   if (err) return toast(err);
-  save(); render(); toast('Hecho. Queda apuntado en los cambios.');
+  save(); render(); toast('Pasado');
 };
 
-/* ---------- Cambios de los últimos 7 días ---------- */
-const HIST_DAYS = 7;
-// Lo que no es un cambio suyo (lo mueve la sincronización o la propia pantalla).
-const HIST_SKIP = { hist: 1, sheet: 1, cuentas: 1, cmp: 1, extraCats: 1, noteRules: 1, v: 1, feeSet: 1 };
-const histState = () => JSON.parse(JSON.stringify({ finance: S.finance || null, car: S.car, tasks: S.tasks, fechas: S.fechas }, (k, v) => (HIST_SKIP[k] ? undefined : v)));
-function histDiff(a, b, path, out) {
-  if (jSame(a, b)) return out;
-  // Una lista que aparece o desaparece entera se mira elemento a elemento.
-  if (a === undefined && Array.isArray(b) && jKeys(b)) a = [];
-  if (b === undefined && Array.isArray(a) && jKeys(a)) b = [];
-  if (jObj(a) && jObj(b)) { new Set(Object.keys(a).concat(Object.keys(b))).forEach(k => histDiff(a[k], b[k], path.concat(k), out)); return out; }
-  if (Array.isArray(a) && Array.isArray(b)) {
-    const ka = jKeys(a), kb = jKeys(b);
-    if (ka && kb) {
-      new Set(ka.concat(kb)).forEach(k => histDiff(a[ka.indexOf(k)], b[kb.indexOf(k)], path.concat({ k }), out));
-      return out;
+/* ---------- Gastos que se repiten cada mes o cada varios meses ---------- */
+const REC_EVERY = [[1, 'Cada mes'], [2, 'Cada 2 meses'], [3, 'Cada 3 meses'], [6, 'Cada 6 meses'], [12, 'Cada año']];
+const recList = () => (S.finance && S.finance.rec) || [];
+const recOf = e => e && e.rec ? recList().find(r => r.id === e.rec) : null;
+const repText = n => n === 1 ? 'cada mes' : n === 12 ? 'cada año' : 'cada ' + n + ' meses';
+const monthsBetween = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5)) - Number(a.slice(5));
+const recDue = (r, key) => { const d = monthsBetween(r.start, key); return d >= 0 && d % r.every === 0; };
+const nowKey = () => today().slice(0, 7);
+const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+const recNote = e => { const r = recOf(e); return r ? '<small class="sub">↻ ' + repText(r.every) + '</small>' : ''; };
+function recNext(r) {
+  let k = r.start > nowKey() ? r.start : nowKey();
+  for (let n = 0; n < 1200; n++) { if (recDue(r, k) && !(r.made || {})[k]) return k; k = addMonths(k + '-01', 1).slice(0, 7); }
+  return k;
+}
+// Pone en cada mes ya creado lo que le toca. Cada mes se hace una sola vez: si lo borra, no vuelve.
+function recApply() {
+  let changed = false;
+  recList().forEach(r => Object.keys(fin().months).sort().forEach(k => {
+    if (!recDue(r, k) || (r.made || {})[k]) return;
+    const list = fin().months[k].expenses, id = 'rec-' + r.id + '-' + k;
+    if (!list.some(e => e.id === id || e.rec === r.id)) {
+      const same = list.find(e => !e.rec && sameName(e.name, r.name)); // ya estaba (copiado o traído de la hoja)
+      if (same) { same.rec = r.id; same.kind = r.kind; }
+      else {
+        const e = { id, rec: r.id, name: r.name, amount: r.amount, kind: r.kind };
+        if (r.formula) e.formula = r.formula;
+        if (r.group) e.group = r.group;
+        list.push(e);
+      }
     }
+    (r.made = r.made || {})[k] = true; changed = true;
+  }));
+  return changed;
+}
+const recCopy = (to, from) => { to.name = from.name; to.amount = from.amount; to.kind = from.kind; ['formula', 'group'].forEach(f => { if (from[f]) to[f] = from[f]; else delete to[f]; }); };
+// Quita lo ya puesto en los meses posteriores a «after».
+function recClear(r, after) {
+  Object.entries(fin().months).forEach(([k, m]) => { if (k <= after) return; m.expenses = m.expenses.filter(e => e.rec !== r.id); if (r.made) delete r.made[k]; });
+}
+function recStop(id, after) {
+  const r = recList().find(x => x.id === id); if (!r) return;
+  recClear(r, after);
+  fin().rec = recList().filter(x => x !== r);
+}
+function recNew(data, every, start) {
+  const r = { id: uid(), name: data.name, amount: data.amount, kind: data.kind, every, start, made: {} };
+  ['formula', 'group'].forEach(f => { if (data[f]) r[f] = data[f]; });
+  (fin().rec = fin().rec || []).push(r);
+  return r;
+}
+// Lo que se marca al apuntar o editar un gasto de la lista. «was» es lo que venía marcado.
+function recSave(e, every, was, key) {
+  const after = key > nowKey() ? key : nowKey();
+  let r = recOf(e);
+  if (!every) {
+    if (r) { recStop(r.id, key); delete e.rec; }
+    if (e.kind === 'fijo') e.norep = true;
+    return;
   }
-  out.push({ p: path, a, b });
-  return out;
-}
-function histText(ops, before) {
-  const nameOf = x => (x && (x.name || x.note || x.text || x.cat)) || '';
-  const what = x => [nameOf(x), typeof x.amount === 'number' ? money(x.amount) : ''].filter(Boolean).join(' · ');
-  const added = ops.find(o => o.a === undefined && jObj(o.b)), gone = ops.find(o => o.b === undefined && jObj(o.a));
-  const hecho = ops.find(o => o.p[0] === 'tasks' && o.p[o.p.length - 1] === 'done' && o.b === true);
-  if (hecho) { const x = (before.tasks || []).find(t => t.id === hecho.p[1].k); if (x) return 'Hecho: ' + x.text; }
-  if (added && added.b.who !== undefined) return 'Bizum' + (added.b.who ? ' de ' + added.b.who : '') + ': ' + money(sum(ops.filter(o => o.a === undefined && jObj(o.b) && o.b.who !== undefined), o => o.b.amount));
-  if (added && added.b.from && added.b.to) return money(added.b.amount) + ' de ' + BAGS[added.b.from] + ' a ' + BAGS[added.b.to];
-  if (added && what(added.b)) return 'Añadido: ' + what(added.b);
-  if (gone && what(gone.a)) return 'Borrado: ' + what(gone.a);
-  const o = ops[0];
-  // Nombre de lo que se cambió: se busca en los datos de antes.
-  let cur = before, label = '';
-  for (const s of o.p) {
-    if (cur == null) break;
-    cur = typeof s === 'string' ? cur[s] : cur[(jKeys(cur) || []).indexOf(s.k)];
-    if (jObj(cur) && nameOf(cur)) label = nameOf(cur);
+  delete e.norep;
+  if (!r) {
+    if (every === was) return; // sigue como estaba: un fijo de siempre
+    r = recNew(e, every, key); e.rec = r.id;
+    Object.entries(fin().months).forEach(([k, m]) => {
+      if (k <= after) r.made[k] = true; // lo ya pasado no se toca
+      else m.expenses = m.expenses.filter(x => x.rec || x.kind !== 'fijo' || !sameName(x.name, e.name));
+    });
+    r.made[key] = true;
+  } else if (every !== r.every) {
+    recClear(r, after); r.every = every; r.start = key; r.made = r.made || {}; r.made[key] = true;
   }
-  const pot = o.p[1] === 'pots' ? o.p[2] : '';
-  const fmt = v => (typeof v === 'number' ? money(v) : typeof v === 'string' ? v : '');
-  const what2 = pot ? 'saldo de ' + pot : label || (o.p[0] === 'car' ? 'el coche' : 'las cuentas');
-  return 'Cambiado: ' + what2 + (fmt(o.a) && fmt(o.b) ? ' (' + fmt(o.a) + ' → ' + fmt(o.b) + ')' : o.p[o.p.length - 1] === 'done' ? (o.b ? ' (hecho)' : ' (sin hacer)') : '');
+  if (key < nowKey()) return; // corregir un mes pasado no cambia los siguientes
+  recCopy(r, e);
+  Object.entries(fin().months).forEach(([k, m]) => { if (k > key) m.expenses.filter(x => x.rec === r.id).forEach(x => recCopy(x, e)); });
 }
-const histRecent = () => (S.hist || []).filter(h => Date.now() - Date.parse(h.at) < HIST_DAYS * 864e5);
-// Apunta lo que ha cambiado entre «antes» y ahora. Devuelve la anotación.
-function histRecord(before) {
-  const ops = histDiff(before, histState(), [], []).filter(o => !(o.p.length < 2 && o.a == null));
-  if (!ops.length) return null;
-  const h = { id: uid(), at: new Date().toISOString(), text: histText(ops, before), ops };
-  S.hist = [h].concat(histRecent()).slice(0, 60);
-  save();
-  return h;
+const recDefault = e => { const r = recOf(e); return r ? r.every : e.id && e.kind === 'fijo' && !e.norep ? 1 : 0; };
+function recField(cur) {
+  const other = cur && !REC_EVERY.some(x => x[0] === cur);
+  return field('¿Se repite?', '<select class="input" name="every" data-rec-every><option value="0">No</option>' +
+    REC_EVERY.map(([v, l]) => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + l + '</option>').join('') +
+    '<option value="otro"' + (other ? ' selected' : '') + '>Cada otra cifra de meses…</option></select>' +
+    '<input class="input' + (other ? '' : ' hidden') + '" name="everyn" type="number" min="1" max="60" inputmode="numeric" placeholder="¿Cada cuántos meses?" value="' + (other ? cur : '') + '">');
 }
-// Deshace un cambio sin tocar lo que se hizo después.
-function histUndo(id) {
-  const h = (S.hist || []).find(x => x.id === id);
-  if (!h) return false;
-  const root = { finance: S.finance, car: S.car, tasks: S.tasks, fechas: S.fechas };
-  h.ops.slice().reverse().forEach(o => {
-    let cur = root;
-    for (let i = 0; i < o.p.length - 1; i++) {
-      const s = o.p[i];
-      cur = typeof s === 'string' ? cur[s] : cur[(jKeys(cur) || []).indexOf(s.k)];
-      if (cur == null) return;
-    }
-    const s = o.p[o.p.length - 1];
-    const i = typeof s === 'string' ? s : (jKeys(cur) || []).indexOf(s.k);
-    if (typeof s !== 'string') {
-      if (o.a === undefined) { if (i >= 0) cur.splice(i, 1); }
-      else if (i < 0) cur.push(JSON.parse(JSON.stringify(o.a)));
-      else if (jSame(cur[i], o.b)) cur[i] = JSON.parse(JSON.stringify(o.a));
-      return;
-    }
-    const pot = o.p.includes('pots') && s === 'balance' && typeof o.a === 'number' && typeof o.b === 'number';
-    if (pot) {
-      cur[s] = Math.round((cur[s] + o.a - o.b) * 100) / 100;
-      if (typeof cuQueue === 'function') cuQueue(o.p[o.p.length - 2], Math.round((o.a - o.b) * 100) / 100);
-    } else if (jSame(cur[s], o.b)) {
-      if (o.a === undefined) delete cur[s]; else cur[s] = JSON.parse(JSON.stringify(o.a));
-    }
-  });
-  S.hist = S.hist.filter(x => x !== h);
-  save();
-  return true;
-}
-const histDay = at => { const d = ymd(new Date(at)); return d === today() ? 'Hoy' : d === addDays(today(), -1) ? 'Ayer' : fmtShort(d); };
-function histCard() {
-  const list = histRecent();
-  return '<section class="card wide" id="histCard"><h3>Cambios de los últimos 7 días</h3>' + (list.length ? '<div class="hist">' + list.map(h =>
-    '<div class="row"><span class="label">' + esc(h.text) + '<small class="sub">' + histDay(h.at) + ' · ' + new Date(h.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) + '</small></span>' +
-    '<button class="btn small ghost" data-act="histUndo" data-id="' + h.id + '">Deshacer</button></div>').join('') + '</div>' : '<p class="note">Todavía no hay cambios.</p>') + '</section>';
-}
-ACTIONS.histUndo = el => { if (histUndo(el.dataset.id)) { render(); toast('Deshecho'); } };
+const recRead = fd => { const v = String(fd.get('every') || '0'); return Math.max(0, Math.min(60, Math.round(Number(v === 'otro' ? fd.get('everyn') : v) || 0))); };
+const recWas = fd => Number(fd.get('was') || 0);
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.matches && el.matches('[data-rec-every]')) el.parentNode.querySelector('[name="everyn"]').classList.toggle('hidden', el.value !== 'otro');
+  // Al elegir «Fijo» se propone cada mes.
+  if (el.name === 'kind' && el.value === 'fijo') { const s = el.closest('form').querySelector('[data-rec-every]'); if (s && s.value === '0') s.value = '1'; }
+});
 
-// Cada toque o formulario se mira: si ha cambiado algo suyo, queda apuntado.
-let histBefore = null;
-['click', 'submit', 'change'].forEach(type => document.addEventListener(type, e => {
-  if (histBefore || (e.target.closest && e.target.closest('[data-act="histUndo"],[data-act="copiaRestore"],[data-act="resetAll"]')) || e.target.id === 'importFile') return;
-  histBefore = histState();
-  setTimeout(() => { const b = histBefore; histBefore = null; if (histRecord(b) && (currentView() === 'finanzas')) histRefresh(); }, 0);
-}, true));
-// Solo se redibuja la lista, para no borrar lo que esté escribiendo.
-function histRefresh() {
-  const el = document.getElementById('histCard');
-  if (el) el.outerHTML = histCard();
+function recCard(key) {
+  const list = recList().slice().sort((a, b) => recNext(a).localeCompare(recNext(b)) || a.name.localeCompare(b.name));
+  return '<section class="card" id="recCard"><h3>Gastos que se repiten</h3>' +
+    (list.length ? list.map(r => '<div class="row"><span class="label" data-act="recEdit" data-id="' + r.id + '">' + esc(r.name) + '<small class="sub">' + repText(r.every) + ' · próximo: ' + monthLabel(recNext(r)).toLowerCase() + '</small></span>' +
+      '<span class="meta editable" data-act="recEdit" data-id="' + r.id + '">' + money(r.amount) + '</span><button class="icon-btn del" data-act="recDel" data-id="' + r.id + '" aria-label="Dejar de repetir">×</button></div>').join('')
+      : '<p class="note">Aquí salen los gastos que marque como repetidos. Se apuntan solos el mes que toca.</p>') +
+    '<button class="btn small" data-act="recAdd" data-key="' + key + '">+ Añadir</button></section>';
 }
+function recModal(r, key) {
+  const cur = r || { name: '', every: 1, kind: 'libre' };
+  openModal(r ? 'Gasto que se repite' : 'Nuevo gasto que se repite',
+    field('Nombre', inp('name', cur.name, 'required')) + amountField(amtText(cur.amount, cur.formula)) + recField(cur.every) +
+    field(r ? 'Próxima vez' : 'Primera vez', inp('start', r ? recNext(r) : key, 'type="month" required')) +
+    field('Tipo', '<select class="input" name="kind"><option value="libre"' + (cur.kind !== 'fijo' ? ' selected' : '') + '>Variable o libre</option><option value="fijo"' + (cur.kind === 'fijo' ? ' selected' : '') + '>Fijo</option></select>') +
+    field('Categoría', '<select class="input" name="group"><option value="">Normal</option>' + expGroups().concat(expGroups().includes('Coche') ? [] : ['Coche']).map(g => '<option value="' + esc(g) + '"' + (cur.group === g ? ' selected' : '') + '>' + esc(g) + '</option>').join('') + '</select>'), fd => {
+    const raw = fd.get('amount'), name = String(fd.get('name')).trim(), every = recRead(fd), start = String(fd.get('start'));
+    if (!name || !(evalAmt(raw) > 0)) { toast('Falta el nombre o el importe'); return false; }
+    if (!every || !/^\d{4}-\d\d$/.test(start)) { toast('Elija cada cuánto y desde cuándo'); return false; }
+    const data = { name, kind: fd.get('kind'), group: fd.get('group') || undefined };
+    setAmount(data, raw);
+    let x = r;
+    if (!x) x = recNew(data, every, start);
+    else {
+      if (every !== x.every || start !== recNext(x)) { recClear(x, nowKey()); x.every = every; x.start = start; }
+      recCopy(x, data);
+      Object.entries(fin().months).forEach(([k, m]) => { if (k >= nowKey()) m.expenses.filter(e => e.rec === x.id).forEach(e => recCopy(e, data)); });
+    }
+    recApply(); save(); render(); toast('Guardado');
+  }, 'Guardar');
+}
+Object.assign(ACTIONS, {
+  recAdd(el) { recModal(null, el.dataset.key); },
+  recEdit(el) { recModal(recList().find(r => r.id === el.dataset.id)); },
+  recDel(el) {
+    const r = recList().find(x => x.id === el.dataset.id);
+    if (!confirm('¿Dejar de repetir «' + r.name + '»? Lo ya apuntado hasta este mes se queda.')) return;
+    recStop(r.id, nowKey()); save(); render(); toast('Ya no se repite');
+  }
+});
 
 /* ---------- Norma: los gastos repetidos se agrupan, se despliegan y salen todos ---------- */
 const openGroups = new Set();
