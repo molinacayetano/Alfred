@@ -75,7 +75,6 @@ body { background: transparent; }
 .pc { position: absolute; left: 0; right: 0; height: 112px; border: 0; border-radius: 18px; padding: 14px 16px; text-align: left; color: #fff; font: inherit; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 -4px 16px rgba(0,0,0,.35); cursor: pointer; transition: top .45s cubic-bezier(.3,1.4,.5,1), transform .45s; }
 .pc b { font-size: 24px; }
 
-.tema-sw[data-i="3"] i { left: 25px; } .tema-sw[data-i="2"] i { left: 17.5px; } .tema-sw[data-i="1"] i { left: 10px; }
 .tema-opts { flex-wrap: wrap; } .tema-opts button { flex: 1 1 40%; }
 .sem-big { color: var(--text); }
 .sem-tab.on, .sem-tab.on b { color: var(--bg); }

@@ -16,7 +16,7 @@
     favicon(i);
     if (i) document.documentElement.setAttribute('data-tema', T[i]); else document.documentElement.removeAttribute('data-tema');
     const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', BAR[i]);
-    const sw = document.getElementById('tema-sw'); if (sw) sw.dataset.i = i;
+    const sw = document.getElementById('tema-sw'); if (sw) { sw.dataset.i = i; sw.lastElementChild.textContent = NAMES[i]; }
     document.querySelectorAll('.tema-opts button').forEach(b => b.classList.toggle('on', +b.dataset.tema === i));
   }
   function set(i, e) {
@@ -28,14 +28,22 @@
     // Con temporizador: si el aparato frena la animación, el color cambia igual
     setTimeout(() => { apply(i); v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }); setTimeout(() => v.remove(), 320); }, 500);
   }
-  window.temaCard = () => '<section class="card"><h3>Apariencia</h3><p class="note">Elija el color de Alfred. También puede usar el interruptor pequeño de arriba a la derecha.</p><div class="tema-opts">' +
+  window.temaCard = () => '<section class="card"><h3>Apariencia</h3><p class="note">Elija el color de Alfred. También puede usar el desplegable de arriba a la derecha.</p><div class="tema-opts">' +
     NAMES.map((n, i) => '<button type="button" data-tema="' + i + '"' + (get() === i ? ' class="on"' : '') + '><span style="background:' + GRAD[i] + '"></span>' + n + '</button>').join('') + '</div></section>';
   const sw = document.createElement('button');
-  sw.id = 'tema-sw'; sw.className = 'tema-sw'; sw.type = 'button'; sw.title = 'Cambiar color'; sw.setAttribute('aria-label', 'Cambiar color'); sw.innerHTML = '<i></i>';
+  sw.id = 'tema-sw'; sw.className = 'tema-sw'; sw.type = 'button'; sw.title = 'Cambiar color'; sw.setAttribute('aria-label', 'Cambiar color'); sw.setAttribute('aria-expanded', 'false'); sw.innerHTML = '<i></i><span></span>';
   document.body.appendChild(sw);
+  // Desplegable con las cuatro paletas
+  const menu = document.createElement('div');
+  menu.className = 'tema-menu'; menu.hidden = true;
+  menu.innerHTML = NAMES.map((n, i) => '<button type="button" data-tema="' + i + '"><i style="background:' + GRAD[i] + '"></i>' + n + '</button>').join('');
+  document.body.appendChild(menu);
+  const open = v => { menu.hidden = !v; sw.setAttribute('aria-expanded', v ? 'true' : 'false'); if (v) menu.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.tema === get())); };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
   document.addEventListener('click', e => {
-    if (e.target.closest('#tema-sw')) set((get() + 1) % 4, e);
-    const b = e.target.closest('.tema-opts button'); if (b) set(+b.dataset.tema, e);
+    if (e.target.closest('#tema-sw')) return open(menu.hidden);
+    const b = e.target.closest('.tema-opts button, .tema-menu button'); if (b) set(+b.dataset.tema, e);
+    open(false);
   });
   apply(get());
 })();
