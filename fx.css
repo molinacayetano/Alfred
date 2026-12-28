@@ -7,11 +7,11 @@ html[data-tema="grafito"]   { --bg:#0F1012; --card:#191B1F; --card2:#24272D; --l
 
 /* ===== 1. Cristal y luz ===== */
 .glow { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.glow i { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; background: radial-gradient(closest-side, var(--c), transparent); animation: float 16s ease-in-out infinite alternate; }
+.glow i { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; background: radial-gradient(closest-side, var(--c), transparent); animation: v-luz 16s ease-in-out infinite alternate; }
 .glow i:nth-child(1) { --c: color-mix(in srgb, var(--accent) 34%, transparent); left: -30vmax; top: -30vmax; }
 .glow i:nth-child(2) { --c: color-mix(in srgb, var(--teal) 24%, transparent); right: -35vmax; top: 25%; animation-delay: -6s; }
 .glow i:nth-child(3) { --c: color-mix(in srgb, var(--violet) 24%, transparent); left: -10vmax; bottom: -35vmax; animation-delay: -11s; }
-@keyframes float { to { transform: translate(10vmax, -8vmax) scale(1.15); } }
+@keyframes v-luz { to { transform: translate(10vmax, -8vmax) scale(1.15); } }
 html { background: var(--bg); }
 body { background: transparent; }
 .card, .hoy .next, .fin-tile, .car-more summary { background: color-mix(in srgb, var(--card) 62%, transparent) !important; border: 1px solid color-mix(in srgb, var(--text) 13%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 9%, transparent), 0 10px 26px rgba(0,0,0,.18); }

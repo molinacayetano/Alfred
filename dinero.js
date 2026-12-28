@@ -89,8 +89,8 @@ function moveCard(key) {
     field('De', '<select class="input" name="from">' + opts(bags.includes('extra') ? 'extra' : 'fijos') + '</select>') +
     field('A', '<select class="input" name="to">' + opts('finde') + '</select>') + '</div>' +
     '<div class="quick">' + '<input name="amount" inputmode="decimal" autocomplete="off" placeholder="¿Cuánto?" aria-label="Cuánto"><button class="btn">Pasar</button></div></form>' +
-    (c.on ? '<p class="note">Incluye ' + money(c.total) + ' que sobraron en ' + monthLabel(c.key).toLowerCase() + ' (fin de semana: ' + money(c.parts.finde) + ').</p>' :
-      c.sheet ? '<p class="note">Este mes ya tiene un arrastre puesto en su hoja. Alfred no lo suma otra vez.</p>' : '') + '</section>';
+    (c.on ? '<p class="note">' + carryText(m, c) + '</p>' :
+      c.sheet ? '<p class="note">Este mes ya tiene un arrastre puesto en su hoja. Alfred no lo suma otra vez.</p>' : '') + carryOut(key) + '</section>';
 }
 FORMS.move = (fd, form) => {
   const err = moveMoney(form.dataset.key, fd.get('from'), fd.get('to'), evalAmt(fd.get('amount')));
@@ -308,13 +308,26 @@ function bzShow() {
 document.addEventListener('input', e => { if (e.target.dataset && (e.target.dataset.bz !== undefined || e.target.dataset.bzTotal !== undefined)) bzShow(); });
 
 /* ---------- Separar una parte de un gasto (un ticket con varias cosas) ---------- */
+// Las partes que ya están escritas en el motivo. Solo valen si suman justo el gasto.
+function notePieces(s) {
+  const out = [], rest = String(s.note || '').replace(/\s*([^,]*?[^\s,\d][^,]*?)\s+(\d+(?:[.,]\d{1,2})?)\s*€?\s*(?:,\s+|$)/g, (_, name, n) => { out.push({ name: name.trim(), amount: r2(Number(n.replace(',', '.'))) }); return ''; });
+  return out.length > 1 && !rest.trim() && Math.abs(sum(out, p => p.amount) - s.amount) < 0.005 ? out : [];
+}
 function splitSpend(key, id, amount, cat, note) {
   const m = fin().months[key], s = m.spends.find(x => x.id === id);
   if (!s || !(amount > 0) || amount >= s.amount) return 'La parte debe ser menor que el gasto.';
   if (!cat) return 'Elija la categoría.';
-  lessAmount(s, amount);
+  // Si el motivo ya decía «Cena 23,2, Cerveza 3,5», la parte también sale del motivo.
+  const pz = notePieces(s), hit = pz.findIndex(p => p.amount === r2(amount) && (!note || plain(p.name) === plain(note)));
+  if (hit >= 0) {
+    const [p] = pz.splice(hit, 1);
+    note = note || p.name;
+    s.note = pz.length === 1 ? pz[0].name : pz.map(x => x.name + ' ' + amtText(x.amount)).join(', ');
+    setAmount(s, amtText(r2(s.amount - amount)));
+  } else lessAmount(s, amount);
   const part = { id: uid(), week: s.week, cat, note, amount: r2(amount) };
   if (s.date) part.date = s.date;
+  if (s.row != null) part.row = s.row;
   m.spends.push(part);
   return '';
 }
@@ -328,12 +341,19 @@ Object.assign(ACTIONS, {
     bzShow();
   },
   splitSpend(el) {
-    const key = el.dataset.key, id = el.dataset.id, s = fin().months[key].spends.find(x => x.id === id);
-    openModal('Separar una parte', '<p class="note">De «' + esc(s.note || s.cat) + '» (' + money(s.amount) + '). La parte sale de aquí y queda como gasto propio.</p>' +
+    const key = el.dataset.key, id = el.dataset.id, s = fin().months[key].spends.find(x => x.id === id), pz = notePieces(s);
+    openModal('Separar una parte', '<p class="note">De «' + esc(s.note || s.cat) + '» (' + money(s.amount) + '). La parte queda como gasto propio, en la misma semana' + (s.date ? ' y el mismo día' : '') + '.</p>' +
+      (pz.length ? '<div class="sp-pz">' + pz.map(p => '<button type="button" class="btn small ghost" data-act="splitPiece" data-c="' + esc(s.cat) + '" data-n="' + esc(p.name) + '" data-v="' + amtText(p.amount) + '">' + esc(p.name) + ' · ' + money(p.amount) + '</button>').join('') + '</div>' : '') +
       field('¿Cuánto?', moneyInput('amount', '', 'required')) + field('Categoría', catFields('')) + field('Qué es', inp('note', '', 'placeholder="Ej.: regalo del tío"')), fd => {
       const err = splitSpend(key, id, evalAmt(fd.get('amount')), readCat(fd), String(fd.get('note') || '').trim());
       if (err) { toast(err); return false; }
       save(); render(); toast('Separado');
     }, 'Separar');
+  },
+  // Un toque en la parte rellena las tres casillas
+  splitPiece(el) {
+    const f = document.getElementById('modalForm'), put = (n, v) => { const i = f.querySelector('[name="' + n + '"]'); i.value = v; i.dispatchEvent(new Event(i.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); };
+    put('amount', el.dataset.v); put('note', el.dataset.n);
+    const cat = guessCat(el.dataset.n); if (cat && cat !== el.dataset.c && fin().cats.includes(cat)) put('cat', cat);
   }
 });

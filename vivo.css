@@ -19,6 +19,9 @@ body { font-variant-numeric: tabular-nums; }
 .tema-menu { top: calc(env(safe-area-inset-top, 0px) + 58px); } .tema-menu button { min-height: 44px; }
 .btn-row { flex-wrap: wrap; }
 :focus-visible { outline: 3px solid var(--text); outline-offset: 2px; border-radius: 8px; }
+/* En las gráficas ya resalta el trozo tocado: sin recuadro del navegador */
+svg, svg * { -webkit-tap-highlight-color: transparent; } svg [data-act]:focus, svg [data-seg]:focus { outline: none; } .wheel circle:focus-visible { stroke-width: 46; }
+.sp-pz { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 14px; }
 .input:focus-visible { outline-offset: 0; border-radius: 12px; }
 .v-ie { display: inline-grid; vertical-align: -4px; margin-right: 6px; } .ic .v-ie, .ct-jar .v-ie, .scene .v-ie { margin: 0; }
 .stack .tot { font-size: 12px; writing-mode: vertical-rl; transform: rotate(180deg); align-self: center; }
@@ -159,3 +162,5 @@ button.vk { cursor: pointer; }
   .v-hoy .page-head { padding-top: 8px; }
 }
 @media (min-width: 821px) { .page-head { text-align: center; } .page-head h1 { justify-content: center; } }
+/* Meses de cinco semanas en el móvil: que la cifra quepa en su casilla */
+@media (max-width: 480px) { .sem-tabs:has(> :nth-child(5)) { gap: 4px; } .sem-tabs:has(> :nth-child(5)) .sem-tab { padding-inline: 2px; min-width: 0; } .sem-tabs:has(> :nth-child(5)) .sem-tab b { font-size: 12.5px; letter-spacing: -.02em; white-space: nowrap; } }

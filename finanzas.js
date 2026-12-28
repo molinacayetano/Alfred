@@ -57,7 +57,8 @@ function findWeek(date) {
   return null;
 }
 /* ---------- Sobrantes: mover dinero y pasar de mes ---------- */
-// Desde este mes manda la norma del 25-12-2026: lo que sobra pasa al mes siguiente, a fijos y variables.
+// Norma del 28-12-2026: el saldo de la última semana sigue en la semana 1 del mes nuevo, aunque empiece antes del día 1.
+// Lo que sobra de fijos, variables y paga extra es del mes viejo hasta el día 1; ese día pasa a fijos y variables del nuevo.
 const CARRY_FROM = '2027-01';
 const BAGS = { fijos: 'Fijos y variables', finde: 'Fin de semana', extra: 'Paga extra' };
 // Dinero que ha entrado (o salido) de una bolsa por los traspasos del mes.
@@ -65,7 +66,7 @@ const netMove = (m, bag, week) => r2((m.moves || []).reduce((a, x) => week != nu
 const extraLeft = m => r2((m.extra ? m.extra.income - sum(m.extra.items, i => i.amount) : 0) + netMove(m, 'extra'));
 // Lo que sobró el mes anterior. Si la hoja ya ha sumado algo a este mes (restAdj), manda la hoja.
 function carryInfo(m) {
-  const off = { on: false, total: 0 }, months = (S.finance || {}).months || {};
+  const off = { on: false, total: 0, week: 0, wait: 0 }, months = (S.finance || {}).months || {};
   const key = Object.keys(months).find(k => months[k] === m);
   if (!key || key < CARRY_FROM) return off;
   const prevKey = addMonths(key + '-01', -1).slice(0, 7), prev = months[prevKey];
@@ -73,11 +74,94 @@ function carryInfo(m) {
   if (Math.abs(m.restAdj || 0) >= 0.01) return Object.assign({ sheet: true }, off);
   const rows = weekRows(prev);
   const parts = { fijos: totals(prev).rest, finde: rows.length ? rows[rows.length - 1].left : 0, extra: extraLeft(prev) };
-  return { on: true, key: prevKey, parts, total: r2(parts.fijos + parts.finde + parts.extra) };
+  const bags = r2(parts.fijos + parts.extra), open = today() >= key + '-01';
+  return { on: true, key: prevKey, parts, week: parts.finde, total: open ? bags : 0, wait: open ? 0 : bags };
 }
+function carryText(m, c) {
+  const de = monthLabel(c.key).toLowerCase(), nuevo = Object.keys(fin().months).find(k => fin().months[k] === m);
+  return 'La semana 1 empezó con ' + money(c.week) + ' de la última semana de ' + de + '. ' +
+    (today() < nuevo + '-01' ? 'El día 1 entrarán en fijos y variables ' + money(c.wait) + '. Hasta entonces siguen en ' + de + '.' : 'En fijos y variables entraron ' + money(c.total) + ' que sobraron en ' + de + '.');
+}
+// Lo que se va de este mes al siguiente
+function carryOut(key) {
+  const next = addMonths(key + '-01', 1).slice(0, 7), n = fin().months[next], c = n ? carryInfo(n) : null;
+  if (!c || !c.on) return '';
+  const a = monthLabel(next).toLowerCase();
+  return '<p class="note">' + (c.wait || today() < next + '-01' ? 'Fijos, variables y paga extra: ' + money(c.wait) + '. Son de este mes hasta el día 1; luego pasan a ' + a + '.' : 'El día 1 pasaron ' + money(c.total) + ' a fijos y variables de ' + a + '.') + '</p>';
+}
+
+/* ---------- Semanas a caballo entre dos meses: el señor decide en cuál cuentan ---------- */
+const mondayOf = d => addDays(d, -((parseYmd(d).getDay() + 6) % 7));
+// Lunes de la semana que reparte sus días entre el mes anterior y este (null si el mes empieza en lunes).
+const straddle = key => { const d = mondayOf(key + '-01'); return d === key + '-01' ? null : d; };
+const weekOwner = d => finKeys().find(k => fin().months[k].weeks.includes(d)) || null;
+const edgeWeeks = key => [straddle(key), straddle(addMonths(key + '-01', 1).slice(0, 7))].filter(Boolean);
+const weekPer = m => m.weeks.length ? r2(m.weekBudget / m.weeks.length) : 0;
+// Costumbre: desde cuántos días del mes nuevo suele contar la semana en él (lo que mejor encaja con su histórico).
+const newDays = d => Number(addDays(d, 6).slice(8)); // el domingo de una semana a caballo cae en el día 1 a 6
+function weekHabit() {
+  const past = finKeys().map(k => [straddle(k), k]).filter(x => x[0] && weekOwner(x[0])).map(x => [newDays(x[0]), weekOwner(x[0]) === x[1]]);
+  const best = { min: 4, ok: past.filter(p => p[0] >= 4 === p[1]).length, total: past.length };
+  [3, 5, 2, 6, 1].forEach(min => { const ok = past.filter(p => p[0] >= min === p[1]).length; if (ok > best.ok) { best.min = min; best.ok = ok; } });
+  return best;
+}
+function monthWeeks(key, mine) {
+  const out = [], next = addMonths(key + '-01', 1).slice(0, 7);
+  for (let d = mondayOf(key + '-01'); d < next + '-01'; d = addDays(d, 7)) if (edgeWeeks(key).includes(d) ? mine(d) : true) out.push(d);
+  return out;
+}
+function setPer(m, per) {
+  const total = r2(per * m.weeks.length), g = m.alloc.find(a => a.name === 'Gasto semanal');
+  if (Math.abs(total - m.weekBudget) < 0.01) return;
+  if (g) put(g, total);
+  m.weekBudget = total;
+}
+function weekBlock(d, to) {
+  const from = weekOwner(d), m = from && fin().months[from];
+  if (m && !fin().months[to] && m.spends.some(s => s.week === m.weeks.indexOf(d))) return 'Esa semana ya tiene gastos. Cree antes ' + monthLabel(to).toLowerCase() + '.';
+  return m && m.weeks.length < 2 ? 'El mes se quedaría sin semanas.' : '';
+}
+// Pasa una semana, con sus gastos, de un mes a otro. Si el destino no existe, la deja libre.
+function weekMove(d, to) {
+  const from = weekOwner(d), a = from && fin().months[from], b = fin().months[to];
+  if (from === to) return;
+  let gone = [];
+  if (a) {
+    const i = a.weeks.indexOf(d), per = weekPer(a);
+    gone = a.spends.filter(s => s.week === i); a.spends = a.spends.filter(s => s.week !== i); a.weeks.splice(i, 1);
+    a.spends.forEach(s => { if (s.week > i) s.week--; });
+    (a.moves || []).forEach(x => { if (x.week > i || x.week >= a.weeks.length) x.week = Math.max(0, x.week - 1); });
+    setPer(a, per);
+  }
+  if (b) {
+    const per = weekPer(b); b.weeks.push(d); b.weeks.sort();
+    const i = b.weeks.indexOf(d);
+    b.spends.forEach(s => { if (s.week >= i) s.week++; });
+    (b.moves || []).forEach(x => { if (x.week >= i) x.week++; });
+    gone.forEach(s => { s.week = i; b.spends.push(s); });
+    setPer(b, per);
+  }
+}
+function weekFields(key, per) {
+  const h = weekHabit(), toNew = d => newDays(d) >= h.min, edges = edgeWeeks(key), first = straddle(key), nom = k => monthLabel(k).split(' ')[0].toLowerCase(), libre = edges.some(d => !weekOwner(d));
+  return edges.map(d => {
+    const nuevo = d === first ? key : addMonths(key + '-01', 1).slice(0, 7), viejo = addMonths(nuevo + '-01', -1).slice(0, 7), on = weekOwner(d) || (toNew(d) ? nuevo : viejo);
+    return field('Semana del ' + fmtShort(d) + ' al ' + fmtShort(addDays(d, 6)), '<select class="input" name="w_' + d + '" data-wk="' + key + '">' + [viejo, nuevo].filter(k => k === key || k >= finKeys()[0]).map(k => '<option value="' + k + '"' + (k === on ? ' selected' : '') + '>Cuenta en ' + nom(k) + '</option>').join('') + '</select>');
+  }).join('') + (libre && h.total ? '<p class="note">Lo propongo según sus meses anteriores: con esta regla acierto ' + h.ok + ' de ' + h.total + '.</p>' : '') +
+    field('Dinero para cada semana', moneyInput('per', amtText(per), 'required')) + '<p class="note v-cen" id="wkSum" aria-live="polite">' + weekSum(key, d => (weekOwner(d) || (toNew(d) === (d === first) ? key : '')) === key, per) + '</p>';
+}
+const weekSum = (key, mine, per) => { const n = monthWeeks(key, mine).length; return '<b>' + n + ' semanas × ' + money(per) + ' = ' + money(r2(n * per)) + '</b> de gasto semanal en ' + monthLabel(key).split(' ')[0].toLowerCase(); };
+const weekLive = e => {
+  const f = e.target.form, w = f && f.querySelector('[data-wk]'), p = document.getElementById('wkSum');
+  if (!w || !p) return;
+  const per = evalAmt(f.elements.per.value);
+  p.innerHTML = per >= 0 ? weekSum(w.dataset.wk, d => (f.elements['w_' + d] || {}).value === w.dataset.wk, per) : 'Escriba el dinero de cada semana.';
+};
+document.addEventListener('input', weekLive); document.addEventListener('change', weekLive);
 function weekRows(m) {
   const per = m.weeks.length ? m.weekBudget / m.weeks.length : 0;
-  let left = carryInfo(m).on ? 0 : m.carry || 0;
+  const c = carryInfo(m);
+  let left = c.on ? c.week : m.carry || 0;
   return m.weeks.map((start, i) => {
     const available = r2(per + left + netMove(m, 'finde', i));
     const spent = sum(m.spends.filter(s => s.week === i), s => s.amount);
@@ -243,7 +327,7 @@ function weeklyCard(key, m) {
     (graf ? weekCharts(key, spends) :
       (spends.length ? spendRows(key, spends) : '<div class="empty">Sin gastos esta semana.</div>') +
       '<button class="btn sem-add" data-act="finAddSpend" data-key="' + key + '" data-i="' + sel + '">+ Añadir gasto</button><button class="btn ghost sem-add" data-act="bizum">Me han hecho un Bizum</button>') +
-    '</section>';
+    '<button type="button" class="btn ghost sem-add" data-act="finWeeks" data-key="' + key + '">Cambiar las semanas del mes</button></section>';
 }
 function splitSegs(m) {
   const t = totals(m);
@@ -578,6 +662,13 @@ const xferAmt = (key, a) => {
 function santanderParts(key) {
   const m = fin().months[key];
   if (!m) return null;
+  // Antes del día 1 aún manda el mes viejo: se le resta lo ya gastado del nuevo.
+  const old = addMonths(key + '-01', -1).slice(0, 7);
+  if (today() < key + '-01' && fin().months[old]) {
+    const p = santanderParts(old), ya = r2(totals(m).spent + sum(m.expenses.filter(e => e.date && e.date <= today()), e => e.amount));
+    p.rows.push(['Ya gastado de ' + monthLabel(key).toLowerCase(), -ya]); p.total = r2(p.total - ya);
+    return p;
+  }
   const fee = key >= MENTOR_FROM && key <= MENTOR_END ? mentorFee() : null;
   let loan = 0, mentor = 0, done = 0, pend = 0;
   m.alloc.forEach(a => {
@@ -592,7 +683,8 @@ function santanderParts(key) {
   const rows = [
     ['Sueldo', m.salary],
     ['Ajustes y sobrante de la hoja', m.restAdj || 0],
-    carryInfo(m).on ? ['Sobrante del mes anterior', carryInfo(m).total] : ['Sobrante del gasto semanal del mes anterior', m.carry || 0],
+    ['Sobrante del mes anterior', carryInfo(m).total],
+    ['Saldo semanal del mes anterior', carryInfo(m).on ? carryInfo(m).week : m.carry || 0],
     ['Paga extra: lo que sigue en el banco', ex ? r2(ex.income - exDone - gifts) : 0],
     ['Préstamo (sale a primeros de mes)', -loan],
     ['Cuota de mentoría', -mentor],
@@ -873,13 +965,13 @@ Object.assign(ACTIONS, {
   finNewMonth() {
     const keys = finKeys(), last = keys[keys.length - 1], prev = fin().months[last];
     const next = addMonths(last + '-01', 1).slice(0, 7);
-    const rows = weekRows(prev), leftover = next >= CARRY_FROM ? 0 : rows.length ? rows[rows.length - 1].left : 0;
-    openModal('Crear ' + monthLabel(next), '<p class="note">Copio el sueldo, el reparto y los gastos fijos. Podrá cambiar todo después.</p>' +
-      (next >= CARRY_FROM ? '<p class="note">Lo que sobre de este mes pasa solo a fijos y variables del siguiente.</p>' : '<label class="note" style="display:flex;gap:8px"><input type="checkbox" name="carry" checked> Arrastrar el saldo semanal: ' + money(leftover) + '</label>'), fd => {
-      // Semanas: lunes siguientes cuyo jueves cae en este mes o antes.
-      const weeks = [];
-      let d = addDays(prev.weeks[prev.weeks.length - 1], 7);
-      while (addDays(d, 3).slice(0, 7) <= next) { weeks.push(d); d = addDays(d, 7); }
+    const per = weekPer(prev), rows = weekRows(prev), old = next < CARRY_FROM, leftover = old && rows.length ? rows[rows.length - 1].left : 0;
+    openModal('Crear ' + monthLabel(next), '<p class="note">Copio el sueldo, el reparto y los gastos fijos. Podrá cambiar todo después.</p>' + weekFields(next, per) +
+      (old ? '<label class="note" style="display:flex;gap:8px"><input type="checkbox" name="carry" checked> Arrastrar el saldo semanal: ' + money(leftover) + '</label>' : '<p class="note">El saldo de su última semana sigue en la semana 1. Lo que sobre de fijos, variables y paga extra pasa el día 1.</p>'), fd => {
+      const perNew = evalAmt(fd.get('per')); if (!(perNew >= 0)) { toast('El dinero por semana no se entiende'); return false; }
+      const sIn = straddle(next);
+      if (sIn && fd.get('w_' + sIn) !== next && !weekOwner(sIn)) weekMove(sIn, last);
+      const weeks = monthWeeks(next, d => fd.get('w_' + d) === next).filter(d => !weekOwner(d));
       const alloc = prev.alloc.map(a => {
         const c = Object.assign({}, a, { id: uid() });
         delete c.done;
@@ -888,8 +980,20 @@ Object.assign(ACTIONS, {
       });
       fin().months[next] = { salary: prev.salary, alloc, expenses: prev.expenses.filter(e => e.kind === 'fijo' && !e.rec && !e.norep).map(e => { const c = Object.assign({}, e, { id: uid() }); delete c.date; delete c.back; return c; }),
         weekBudget: prev.weekBudget, weeks, spends: [], carry: fd.get('carry') ? leftover : 0, restAdj: 0, extra: null };
+      if (sIn && fd.get('w_' + sIn) === next && weekOwner(sIn) === last) weekMove(sIn, next);
+      setPer(fin().months[next], perNew);
       recApply(); finSel = next; finWeek = null; save(); render(); toast('Mes creado');
     }, 'Crear');
+  },
+  finWeeks(el) {
+    const key = el.dataset.key, m = fin().months[key];
+    openModal('Semanas de ' + monthLabel(key).toLowerCase(), weekFields(key, weekPer(m)) + '<p class="note">Los gastos de la semana van con ella. En el otro mes, cada semana conserva su dinero.</p>', fd => {
+      const per = evalAmt(fd.get('per')); if (!(per >= 0)) { toast('El dinero por semana no se entiende'); return false; }
+      const go = edgeWeeks(key).map(d => [d, fd.get('w_' + d)]).filter(x => x[1] && x[1] !== weekOwner(x[0]));
+      const bad = go.map(x => weekBlock(x[0], x[1])).find(Boolean); if (bad) { toast(bad); return false; }
+      go.forEach(x => weekMove(x[0], x[1])); setPer(m, per);
+      finWeek = null; save(); render(); toast('Semanas cambiadas');
+    });
   }
 });
 const expGroups = () => { const o = []; Object.values(fin().months).forEach(mm => mm.expenses.forEach(e => { if (e.group && !o.includes(e.group)) o.push(e.group); })); return o; };
