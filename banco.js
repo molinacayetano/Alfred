@@ -235,7 +235,7 @@
     bkUndo() { const b = past.pop(); if (!b) return; unsnap(b); menu = null; if (!past.length) tuned = []; remake(); save(); render(); audWizShow(); toast('Deshecho'); },
     bkEnd() {
       const m = fin().months[aud.key];
-      if (audSol && audSol.key === aud.key && m.extra) Object.entries(audSol.parts).forEach(([n, p]) => { const i = m.extra.items.find(x => plain(x.name).trim() === plain(n).trim()); if (i) i.parts = p; });
+      if (audSol && audSol.key === aud.key && m.extra) Object.entries(audSol.parts).forEach(([n, p]) => { const i = m.extra.items.find(x => plain(x.name).trim() === plain(n).trim()); if (i && !(i.parts && i.parts.length)) i.parts = p; });
       // Lo explicado queda anotado: si sube otra vez el mismo extracto, no vuelve a salir
       aud.auto.forEach(g => { if (g.items.length === 1 && !g.duda) anota(m, g.items[0], g.rows[0].desc, r2(-sum(g.rows, r => r.amount)), g.rows[0].date); g.rows.forEach(r => (r.amount < 0 ? mark(r) : (m.audIns = m.audIns || []).push(rowKey(r)))); (m.audIds = m.audIds || []).push(...g.items); if (g.pz) (m.audPz = m.audPz || []).push(...g.pz); });
       aud.matched.forEach(x => { anota(m, x.i.ref.id, x.o.desc, x.o.abs, x.o.date); mark(x.o, x.i.ref.id); if (x.i.src === 'lista') repLearn(x.o.desc, x.i.name); });
@@ -270,6 +270,27 @@
     const l = [].concat((prev.audPay || {})[ref.id] || [], (fin().months[aud.key].audPay || {})[ref.id] || []);
     aud.auto.filter(a => !a.duda && a.items.length === 1 && a.items[0] === ref.id).forEach(a => { const v = r2(-sum(a.rows, r => r.amount)); if (v > 0) l.push([tienda(a.rows[0].desc), v, a.rows[0].date]); });
     return l;
+  };
+  /* 30-12-2026 (alfred-100): respuestas ya dadas (archivo hecho con Claude). Solo une pagos a cosas ya apuntadas:
+     no cambia importes. Alfred las guarda como si las hubiera elegido a mano, y «Volver al de antes» las quita. */
+  window.bkResp = list => {
+    let done = 0; const lost = [];
+    const is = (r, x) => r.date === x[0] && near(Math.abs(r.amount), x[1]);
+    step(() => {
+      const m = fin().months[aud.key];
+      list.forEach(a => {
+        const o = aud.rows.find(r => r.amount < 0 && is(r, a.r) && !(m.audRows || []).includes(rowKey(r))); if (!o) return;
+        const same = e => plain(e.name).trim() === plain(a.to).trim();
+        const ref = a.week != null ? m.spends.find(s => s.week === a.week && Math.abs(repGross(s) - a.amt) < 0.11) : (m.extra ? m.extra.items.find(same) : null) || m.expenses.find(same);
+        if (!ref) { lost.push(a.to); return; }
+        const back = a.back ? aud.rows.find(r => r.amount > 0 && is(r, a.back)) : null;
+        mark({ date: o.date, amount: Math.abs(o.amount), desc: o.desc }, (m.audIds || []).includes(ref.id) ? null : ref.id);
+        anota(m, ref.id, o.desc, r2(-o.amount - (back ? back.amount : 0)), o.date);
+        if (back && !(m.audIns || []).includes(rowKey(back))) (m.audIns = m.audIns || []).push(rowKey(back));
+        done++;
+      });
+    });
+    toast(lost.length ? 'No encuentro apuntado: ' + [...new Set(lost)].join(', ') : done ? 'He unido ' + done + (done === 1 ? ' pago' : ' pagos') + ' con sus respuestas' : 'Ya estaba todo unido');
   };
   // La suma tal como la escribió («23,50 + 6,99»)
   const suma = ref => { const f = String(ref.formula || '').replace(/\s/g, '').replace(/^=/, ''); return /[\d)][+\-]/.test(f) ? f.replace(/([+\-])/g, ' $1 ') : ''; };

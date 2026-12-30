@@ -347,6 +347,17 @@ function repasoTry(rows, key, loose) {
     other.g.txt += '. Los otros ' + money(other.rest) + ' del ticket: ' + (one ? '«' + one.name + '»' : 'no son de casa');
     if (one) { ids.add(one.ref.id); other.g.items.push(one.ref.id); auto.forEach(x => { x.txt = x.txt.replace('; no veo «' + one.name + '»', ''); }); }
   }
+  // Aprendido el 30-12: a un apunte explicado a medias le completan los pagos que suman justo lo que falta (wok + Aldi = cena)
+  const last = fin().months[addMonths(key + '-01', -1).slice(0, 7)] || {};
+  m.spends.map(s => ({ pre: 's', ref: s, name: s.note || s.cat || 'Gasto', amt: r2(repGross(s)), week: s.week }))
+    .concat((m.extra ? m.extra.items : []).map(x => ({ pre: 'x', ref: x, name: x.name, amt: r2(repGross(x)) })).filter(isGift)).forEach(i => {
+    const had = [].concat((last.audPay || {})[i.ref.id] || [], (m.audPay || {})[i.ref.id] || []).map(x => x[1])
+      .concat(auto.filter(a => !a.duda && a.items.length === 1 && a.items[0] === i.ref.id).map(a => r2(-sum(a.rows, r => r.amount))));
+    const rest = r2(i.amt - sum(had, v => v)); if (!had.length || rest < 1) return;
+    const l = left(r => r.amount < 0 && inside(r) && isShop(r) && (i.week == null || (r.date >= m.weeks[i.week] && r.date <= addDays(m.weeks[i.week], 9)))).map(r => ({ amt: -r.amount, r }));
+    const h = repSubset(l, rest, 0.05, 3, false, true);
+    if (h) take(h.map(x => x.r), 'Completa «' + i.name + '»: faltaban ' + money(rest), [i]);
+  });
   const loosen = free().filter(i => i.pre !== 'a'), amts = loosen.map(i => i.amt), pend = left(r => r.amount < 0 && inside(r)).filter(r => { const j = amts.findIndex(v => Math.abs(v + r.amount) < 0.11); if (j < 0) return true; amts.splice(j, 1); return false; });
   return { auto, done, ids: [...ids], left: pend.length + amts.length };
 }
@@ -378,6 +389,7 @@ audFile = async function (file) {
       if (d.comp) fin().comp = d.comp;
       aud = Object.assign(audBuild(rows, d.key, file.name), { kind: 'personal', check: d.check });
       finTab = 'personal'; render(); audWizStart();
+      if (d.resp) bkResp(d.resp);
     } catch (e) { aud = null; audSol = null; dice('No he podido abrir el repaso: ' + e.message + '.'); }
     return;
   }
