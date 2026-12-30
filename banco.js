@@ -88,6 +88,8 @@
     tuned = []; const before = JSON.stringify(fin().months), m = fin().months[aud.key], kept = m.audSame || [];
     const set = (ref, name, raw, back) => { const was = ref.amount; setAmount(ref, raw); if (back) ref.back = back.map(b => Object.assign({ id: uid() }, b)); tuned.push([name, was, ref.amount]); };
     aud.fixes.filter(x => !x.del).forEach(x => set(x.ref, x.name, x.raw, x.back));
+    // Repetido en Alfred y una sola vez en el banco: se quita el que sobra
+    aud.fixes.filter(x => x.del).forEach(x => { m.expenses = m.expenses.filter(e => e !== x.ref); tuned.push([x.name, x.ref.amount, 0, true]); });
     const one = (i, abs) => {
       const x = i.ref; if (kept.includes('t' + x.id) || i.src === 'extra' || i.src === 'reparto') return;
       const d = r2(abs - sum(x.back || [], b => b.amount)); // lo suyo, sin los Bizum
@@ -115,13 +117,14 @@
     const todo = aud.doubts.length + aud.missing.length + dudas.length + aud.fixes.length, c = aud.check;
     let h = ring() + '<h2>' + (todo ? (todo === 1 ? 'Queda 1 cosa' : 'Quedan ' + todo + ' cosas') : 'Todo resuelto') + '</h2>';
     if (c && c.can) h += '<p class="note">' + (c.ok === c.can ? 'He leído bien el extracto: cada línea cuadra con el saldo del banco.' : '<span class="neg">Ojo: ' + (c.can - c.ok) + ' líneas del extracto no cuadran con el saldo.</span>') + '</p>';
+    if (tuned.length) { const k = tuned.filter(t => t[3]).length, c2 = tuned.length - k; h += '<p class="note">' + [c2 ? 'He corregido ' + c2 + (c2 === 1 ? ' importe' : ' importes') : '', k ? (c2 ? 'he' : 'He') + ' quitado ' + k + (k === 1 ? ' apunte repetido' : ' apuntes repetidos') : ''].filter(Boolean).join(' y ') + '. Lo tiene en «Corregido solo».</p>'; }
     if (aud.misread.length) h += '<div class="bk-aviso"><b>Hay ' + aud.misread.length + ' apuntes que sobran</b><span>Los creó el repaso al leer mal el extracto. Suman ' + money(sum(aud.misread, x => x.s.amount)) + '.</span>' + aud.misread.map(x => '<small>' + esc(short(String(x.s.note || x.s.desc).replace(/^.*Fecha valor: \S+ · /, ''))) + ' · ' + money(x.s.amount) + '</small>').join('') + btn('bkClean', '', 'Quitarlos') + '</div>';
     if (aud.fixes.length) h += '<div class="bk-h">Le propongo corregir</div>' + aud.fixes.map((x, i) => '<div class="bk-q">' + line(x.name, x.why, x.del ? 'Quitar ' + money(x.ref.amount) : money(x.ref.amount) + ' → ' + money(x.to)) + '<div class="bk-chips">' + mini('bkFix', i, x.del ? 'Quitar' : 'Corregir', true) + mini('bkSame', i, 'Dejarlo igual') + '</div></div>').join('');
     if (aud.doubts.length) h += '<div class="bk-h">¿Es lo mismo?</div>' + aud.doubts.map((x, i) => '<div class="bk-q">' + line(short(x.o.desc), fmtShort(x.o.date) + ' · Alfred: ' + x.i.name + ', ' + money(x.i.amount), money(x.o.abs)) + '<div class="bk-chips">' + mini('bkYes', i, 'Sí', true) + mini('bkNo', i, 'No, elegir otro') + '</div></div>').join('');
     if (aud.missing.length) h += '<div class="bk-h">Sin apuntar</div>' + aud.missing.map((o, i) => '<div class="bk-q">' + line(short(o.desc), fmtShort(o.date), money(o.abs)) + '<div class="bk-chips">' + mini('bkEdit', i, 'Elegir gasto', true) + mini('bkSkip', i, 'No es gasto mío') + '</div></div>').join('');
     if (dudas.length) h += '<div class="bk-h">Para que lo sepa</div>' + dudas.map(a => '<div class="bk-q">' + line(a.txt, a.duda, net(a.rows)) + '<div class="bk-chips">' + mini('bkSeen', aud.auto.indexOf(a), 'Entendido', true) + '</div></div>').join('');
     h += '<div class="bk-res">';
-    if (tuned.length) h += sect('tune', 'Ajustado al céntimo', tuned.length, tuned.map(t => line(t[0], '', money(t[1]) + ' → ' + money(t[2]))).join('') + '<p class="note">Diferencia: ' + signed(r2(sum(tuned, t => t[1] - t[2]))) + '. Va a lo que le queda este mes y, el día 1, a fijos y variables del siguiente.</p>');
+    if (tuned.length) h += sect('tune', 'Corregido solo', tuned.length, tuned.map(t => line(t[0], t[3] ? 'Estaba dos veces y el banco solo muestra un pago' : '', t[3] ? '−' + money(t[1]) : money(t[1]) + ' → ' + money(t[2]))).join('') + '<p class="note">Diferencia: ' + signed(r2(sum(tuned, t => t[1] - t[2]))) + '. Va a lo que le queda este mes y, el día 1, a fijos y variables del siguiente.</p>');
     if (ok.length || aud.matched.length) h += sect('ok', 'Resuelto solo', ok.length + aud.matched.length,
       ok.map(a => '<div class="bk-q">' + line(a.txt, a.rows.length > 5 ? a.rows.length + ' movimientos' : a.rows.map(r => short(r.desc) + ' ' + signed(r.amount)).join(' · '), net(a.rows)) + (a.lost ? '<p class="note warn-note">No encuentro en Alfred ' + esc(a.lost.join(', ')) + '.</p>' : '') + '<div class="bk-chips">' + mini('bkWrong', aud.auto.indexOf(a), 'No es así') + '</div></div>').join('') +
       aud.matched.map((x, i) => line(x.i.name, short(x.o.desc), money(x.o.abs), mini('bkMatched', i, 'Cambiar'))).join(''));
