@@ -136,7 +136,10 @@
   let tuned = [];
   function tune() {
     tuned = []; const before = snap(), m = fin().months[aud.key], kept = m.audSame || [];
-    const set = (ref, name, raw, back) => { const was = ref.amount; setAmount(ref, raw); if (back) ref.back = back.map(b => Object.assign({ id: uid() }, b)); tuned.push([name, was, ref.amount]); };
+    const set = (ref, name, raw, back) => {
+      const was = ref.amount, f = String(ref.formula || '').replace(/\s/g, ''), d = r2(evalAmt(raw) - was), x = f.match(/^(.*\+)([\d.,]+)$/);
+      if (!back && x && Math.abs(d) <= 0.5 && parseNum(x[2]) + d > 0) raw = x[1] + txt(r2(parseNum(x[2]) + d));
+      setAmount(ref, raw); if (back) ref.back = back.map(b => Object.assign({ id: uid() }, b)); tuned.push([name, was, ref.amount]); };
     aud.fixes.filter(x => !x.del).forEach(x => set(x.ref, x.name, x.raw, x.back));
     // Repetido en Alfred y una sola vez en el banco: se quita el que sobra
     aud.fixes.filter(x => x.del).forEach(x => { m.expenses = m.expenses.filter(e => e !== x.ref); tuned.push([x.name, x.ref.amount, 0, true]); });
@@ -310,6 +313,44 @@
   };
   // La suma tal como la escribió («23,50 + 6,99»)
   const suma = ref => { const f = String(ref.formula || '').replace(/\s/g, '').replace(/^=/, ''); return /[\d)][+\-]/.test(f) ? f.replace(/([+\-])/g, ' $1 ') : ''; };
+  /* 30-12-2026 (alfred-105): la suma en pequeñito aunque no la escribiera. Si el apunte de la semana es mayor que el pago,
+     se busca en el banco el otro trozo (un pago, o un pago menos el Bizum que le devolvieron). */
+  function resto(ref) {
+    if (!menu || ref.week == null) return null;
+    const m = fin().months[aud.key], start = m.weeks[ref.week], o = menu.o, falta = r2(ref.amount - o.abs);
+    if (!start || falta < 0.5 || o.date < start || o.date > addDays(start, 9)) return null;
+    const semana = aud.rows.filter(r => r.date >= start && r.date <= addDays(start, 9) && !(r.amount === -o.abs && r.date === o.date && r.desc === o.desc));
+    const pagosSem = semana.filter(r => r.amount < 0), bizum = semana.filter(r => r.amount > 0 && /bizum/i.test(r.desc));
+    const hay = [];
+    pagosSem.forEach(p => {
+      if (Math.abs(-p.amount - falta) < 0.03) hay.push({ d: Math.abs(diffDays(p.date, o.date)), t: money(falta) + ' de ' + tienda(p.desc) });
+      bizum.forEach(b => { if (Math.abs(-p.amount - b.amount - falta) < 0.03) hay.push({ d: Math.abs(diffDays(p.date, o.date)), t: money(falta) + ' de ' + tienda(p.desc) + ' (' + money(-p.amount) + ' − ' + money(b.amount) + ' de Bizum)' }); });
+    });
+    hay.sort((a, b) => a.d - b.d);
+    return { d: hay.length ? hay[0].d : null, t: money(o.abs) + ' de este pago + ' + (hay.length ? hay[0].t : money(falta) + ' más') };
+  }
+  // Los recomendados: primero lo del mismo día o la misma semana; el importe desempata
+  function sugeridos(all, amt) {
+    const m = fin().months[aud.key], o = menu.o, w = findWeek(o.date), semana = w && w.key === aud.key ? w.i : null;
+    // Si algo de esa semana puede contener el pago, un fijo que solo se parece en el importe no se recomienda
+    const hayDia = all.some(k => k.pre === 's' && k.ref.week === semana && worth(k) >= amt - 0.5 && !/ya cuadra con|· completo/.test(k.sub || ''));
+    return all.map(k => {
+      const d = k.piece ? Math.min(Math.abs(k.amt - amt), Math.abs(k.full - amt)) : Math.min(Math.abs(k.ref.amount - amt), Math.abs(gross(k.ref) - amt)), name = audOverlap(o.desc, k.name);
+      const usado = /ya cuadra con|· completo/.test(k.sub || '');
+      let score = null;
+      if (k.pre === 's') {
+        if (k.ref.week !== semana || worth(k) < amt - 0.5) return null;
+        const r = !k.piece && resto(k.ref);
+        score = k.ref.date ? Math.abs(diffDays(k.ref.date, o.date)) : r && r.d != null ? r.d : d <= 0.11 ? 1 : 4;
+        score += d / 1000;
+      } else if (d <= (hayDia ? 0.11 : Math.max(1.5, amt * 0.03)) || (name && d <= amt * 0.25)) score = (d <= 0.05 ? 2 : 6) + d / 100;
+      // Lo que ya está unido a otro pago no se recomienda
+      if (score === null || usado) return null;
+      return { k, d, score: score - (name ? 1 : 0) };
+    }).filter(Boolean).sort((a, b) => a.score - b.score)
+      // Si algo cuadra al céntimo, lo que solo se parece sobra
+      .filter((x, n, l) => x.k.pre === 's' || x.d <= 0.05 || !l.some(y => y.d <= 0.05 && !/ya cuadra con|· completo/.test(y.k.sub || ''))).slice(0, 4).map(x => x.k);
+  }
   // Todo lo apuntado, ordenado en grupos. Con «casa» o «lo debía» solo valen los gastos semanales.
   function catalog(kind) {
     const m = fin().months[aud.key], ids = m.audIds || [], out = [];
@@ -317,9 +358,9 @@
     const cut = (pre, ref, name, group, list) => (list.length ? list : repPieces(ref)).forEach((p, n) => out.push({ v: pre + ':' + ref.id + '#' + n, pre, ref, name: p[0] || name + ' · ' + txt(p[1]), amt: p[1], full: p[2] || p[1], group, piece: true, sub: name + (p[2] && p[2] !== p[1] ? ' · su parte de ' + money(p[2]) : '') }));
     const add = (pre, ref, name, sub, group) => {
       if (!(ref.amount > 0 || back(ref) > 0)) return;
-      const t = taken.get(ref), l = pagos(ref), rest = r2(ref.amount - sum(l, x => x[1]));
+      const t = taken.get(ref), l = pagos(ref), rest = r2(ref.amount - sum(l, x => x[1])), r = !l.length && !t && !suma(ref) && pre === 's' ? resto(ref) : null;
       const lleva = l.length ? 'ya lleva ' + l.map(x => x[0] + ' ' + money(x[1])).join(' + ') + (rest > 0.5 ? ' · quedan ' + money(rest) : ' · completo') : '';
-      out.push({ v: pre + ':' + ref.id, pre, ref, name, group, rest: l.length && rest > 0.5 ? rest : 0, sub: [sub, suma(ref), lleva || (t ? 'ya cuadra con «' + t + '»' : ids.includes(ref.id) ? 'ya tiene algún pago unido' : '')].filter(Boolean).join(' · ') });
+      out.push({ v: pre + ':' + ref.id, pre, ref, name, group, rest: l.length && rest > 0.5 ? rest : 0, sub: [sub, suma(ref) || (r && r.t), lleva || (t ? 'ya cuadra con «' + t + '»' : ids.includes(ref.id) ? 'ya tiene algún pago unido' : '')].filter(Boolean).join(' · ') });
       if (pre === 's' || pre === 'e') cut(pre, ref, name, group, []);
     };
     m.weeks.forEach((start, i) => m.spends.filter(s => s.week === i).sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).forEach(s =>
@@ -401,17 +442,14 @@
     const used = new Set(menu.parts.filter((x, n) => n !== i && x.u).map(x => x.u));
     const cur = chosen(p);
     let h = '<label class="note">¿A qué gasto corresponde?</label><button type="button" class="bk-pick' + (p.u === null ? ' falta' : '') + '" data-act="bkOpen" data-i="' + i + '" aria-expanded="' + !!p.open + '"><span>' +
-      (p.u === null ? 'Tocar para elegir' : cur ? esc(cur.name) + '<small>' + money(worth(cur)) + '</small>' : 'Es un gasto nuevo') + '</span><i>' + (p.open ? '▴' : '▾') + '</i></button>';
+      (p.u === null ? 'Tocar para elegir' : cur ? esc(cur.name) + '<small>' + money(worth(cur)) + '</small>' + (/ \+ /.test(cur.sub || '') ? '<small>' + esc(cur.sub) + '</small>' : '') : 'Es un gasto nuevo') + '</span><i>' + (p.open ? '▴' : '▾') + '</i></button>';
     if (!p.open) return h;
     const list = l => l.map(k => option(i, k, used)).join('');
     const count = all2 => { const l = all2.filter(k => !k.piece); return l.length + ' · ' + money(sum(l, k => k.ref.amount)); };
     const entra = !menu.vista.has(p); menu.vista.add(p); // la animación solo al abrir, no en cada repintado
     h += '<div class="bk-list' + (entra ? ' entra' : '') + '"><button type="button" class="bk-opt new' + (p.u === '' ? ' on' : '') + '" data-act="bkPick" data-i="' + i + '" data-v=""><span>＋ Es un gasto nuevo<small>No lo tenía apuntado</small></span></button>';
-    const close = all.map(k => {
-      const d = k.piece ? Math.min(Math.abs(k.amt - amt), Math.abs(k.full - amt)) : Math.min(Math.abs(k.ref.amount - amt), Math.abs(gross(k.ref) - amt)), name = audOverlap(menu.o.desc, k.name);
-      return d <= Math.max(1.5, amt * 0.03) || name ? { k, score: d - (name ? 1000 : 0) } : null;
-    }).filter(Boolean).sort((a, b) => a.score - b.score).slice(0, 4).map(x => x.k);
-    if (close.length) h += '<div class="bk-h">Se parecen</div>' + list(close);
+    const close = sugeridos(all, amt);
+    if (close.length) h += '<div class="bk-rec"><div class="bk-h">★ Recomendados</div>' + list(close) + '</div>';
     const weeks = m.weeks.map((start, w) => {
       const l = all.filter(k => k.group === 'w' + w);
       return fold(i + 'w' + w, 'Semana ' + (w + 1) + ' · ' + tramo(start, addDays(start, 6)), count(l), l.length ? list(l) : '<p class="note">Nada apuntado.</p>', 'sub');

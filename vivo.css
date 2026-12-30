@@ -249,6 +249,10 @@ button.vk { cursor: pointer; }
 .bk-opt b { white-space: nowrap; font-weight: 600; }
 .bk-opt.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
 .bk-opt.new { border-style: dashed; }
+.bk-rec { display: flex; flex-direction: column; gap: 6px; padding: 4px 8px 8px; border: 1.5px solid var(--warn); border-radius: 16px; background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.bk .bk-rec .bk-h { color: var(--warn); margin: 8px 0 4px; font-weight: 600; }
+.bk-rec .bk-opt { border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: color-mix(in srgb, var(--warn) 18%, transparent); }
+.bk-rec .bk-opt.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 28%, transparent); }
 .bk-opt:disabled { opacity: .4; cursor: default; }
 .bk details.bk-g { border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); border-radius: 14px; padding: 0 8px; }
 .bk-g > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 6px 4px; cursor: pointer; list-style: none; }
