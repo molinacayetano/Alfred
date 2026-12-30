@@ -170,7 +170,20 @@
     });
     if (tuned.length) { past.push(before); remake(); save(); render(); }
   }
-  audWizStart = function () { finding = false; Object.values(fin().months).forEach(desglosa); past.length = 0; folds.clear(); shown = 0; menu = null; remake(); tune(); audWizShow(); };
+  // Repara lo que hizo ese fallo: un regalo al que se le restó el Bizum de uno de sus pagos vuelve a su cifra
+  function repara() {
+    let n = 0;
+    Object.values(fin().months).forEach(m => (m.extra ? m.extra.items : []).forEach(x => {
+      const back = x.back || [], b = r2(sum(back, y => y.amount)), tail = back.map(y => '-' + amtText(y.amount)).join(''), f = String(x.formula || '');
+      if (!/regal/i.test(x.name || '') || !(b > 0) || !f.endsWith(tail)) return;
+      const whole = r2(x.amount + b);
+      // Solo si ese Bizum era de un pago más pequeño que el regalo entero
+      if (!((m.audPay || {})[x.id] || []).some(e => e[1] + b < whole - 1)) return;
+      setAmount(x, f.slice(0, -tail.length)); delete x.back; n++;
+    }));
+    if (n) save();
+  }
+  audWizStart = function () { finding = false; repara(); Object.values(fin().months).forEach(desglosa); past.length = 0; folds.clear(); shown = 0; menu = null; remake(); tune(); audWizShow(); };
   const line = (label, sub, amt, more) => '<div class="row"><span class="label">' + esc(label) + (sub ? '<small class="sub">' + esc(sub) + '</small>' : '') + '</span><span class="meta">' + amt + '</span>' + (more || '') + '</div>';
   const mini = (act, i, label, on) => '<button type="button" class="bk-chip' + (on ? ' on' : '') + '" data-act="' + act + '" data-i="' + i + '">' + label + '</button>';
   const sect = (id, title, n, body) => '<details class="bk-g" data-bkf="' + id + '"' + (folds.has(id) ? ' open' : '') + '><summary><span>' + title + '</span><small>' + n + '</small></summary><div class="bk-in">' + body + '</div></details>';
@@ -179,7 +192,7 @@
   ACTIONS.repSeguir = () => {
     const g = repGuardado(); if (!g) { render(); return; }
     if (!aud || aud.kind !== 'personal' || aud.key !== g.key) { aud = Object.assign(audBuild(g.rows, g.key, g.file), { kind: 'personal', check: g.check }); tuned = g.tuned || []; past.length = 0; shown = 0; }
-    finding = false; menu = null; finTab = 'personal'; remake(); audWizShow();
+    finding = false; menu = null; finTab = 'personal'; repara(); remake(); audWizShow();
   };
   ACTIONS.repDejar = async () => { if (await pregunta('¿Descartar el repaso?\nLo que ya corrigió se queda guardado.', { si: 'Descartar' })) { repBorra(); aud = null; audSol = null; render(); } };
   audWizShow = function () {
@@ -324,7 +337,7 @@
   const worth = k => (k.piece ? k.amt : k.ref.amount);
   const chosen = p => p.u ? catalog(p.kind).find(k => k.v === p.u) : null;
 
-  // Ingresos del extracto que pueden ser Bizum: aún sin usar, y cerca de la fecha del gasto.
+  // Cualquier ingreso del extracto sirve (devolución, transferencia o Bizum): aún sin usar y cerca de la fecha. Primero el del mismo importe.
   function incoming(i) {
     const m = fin().months[aud.key], seen = (m.audIns || []).slice(), pays = new Set(aud.inOk.map(x => x.r));
     const other = new Set([].concat(...menu.parts.filter((p, n) => n !== i).map(p => p.ins)));
@@ -333,7 +346,7 @@
       const j = seen.indexOf(rowKey(x.r)); if (j >= 0) { seen.splice(j, 1); return false; }
       return Math.abs(diffDays(x.r.date, menu.o.date)) <= 45;
     });
-    const rank = x => (/bizum/i.test(x.r.desc || '') ? 0 : 1000) + Math.abs(diffDays(x.r.date, menu.o.date));
+    const rank = x => (near(x.r.amount, menu.o.abs) ? -2000 : /devoluci|reembolso|refund/i.test(x.r.desc || '') ? -500 : /bizum/i.test(x.r.desc || '') ? 0 : 100) + Math.abs(diffDays(x.r.date, menu.o.date));
     return free.sort((a, b) => rank(a) - rank(b));
   }
   const whoOf = desc => { const s = String(desc || ''); const m = s.match(/bizum(?:\s+(?:recibido|a su favor))?(?:\s+de)?\s+(.+)/i); return (m ? m[1] : '').replace(/\s*(concepto|ref).*$/i, '').trim().slice(0, 30); };
@@ -346,19 +359,24 @@
     // Un Bizum que ya se restó a mano no se resta otra vez
     const rest = old.map(b => b.amount);
     const fresh = picked.filter(x => { const j = rest.findIndex(v => near(v, x.amount)); if (j < 0) return true; rest.splice(j, 1); return false; });
-    const add = r2(sum(fresh, x => x.amount)), was = r2(sum(old, b => b.amount)), net = r2(total - was - add);
-    let now = null;
+    /* 30-12-2026: lo restado antes solo cuenta si el apunte es este mismo pago. Un regalo junta varios pagos:
+       los 31,20 de Pandora no se restan también de Natura. */
+    const before = r2(sum(old, b => b.amount)), one = !!found && !found.piece && near(found.ref.amount + before, total);
+    const add = r2(sum(fresh, x => x.amount)), was = one ? before : r2(sum(picked, x => x.amount) - add), net = r2(total - was - add);
+    let now = null, keep = false;
     if (found && picked.length && !found.piece) {
       const v = found.ref.amount;
-      now = near(v + was, total) || near(v, total) || near(v, net) ? net : r2(v - add);
+      // Un regalo ya lleva solo su parte: unirle un pago con su Bizum no lo baja
+      keep = !one && !near(v, total) && (/regal/i.test(found.name) || repPieces(found.ref).some(z => near(z[1], net)));
+      now = keep ? v : one || near(v, total) || near(v, net) ? net : r2(v - add);
     }
-    return { total, found, fresh, picked, add, was, net, now };
+    return { total, found, fresh, picked, add, was, net, now, one, keep };
   }
-  const devuelto = p => (p.kind === 'deben' && !p.u ? r2(sum(p.ins, n => aud.rows[n].amount) + (evalAmt(p.hand) || 0)) : 0);
+  const devuelto = p => ((p.kind === 'deben' || p.kind === 'mio') && !p.u ? r2(sum(p.ins, n => aud.rows[n].amount) + (evalAmt(p.hand) || 0)) : 0);
   // Se lo devolvieron entero y no hay gasto que tocar
   const nada = p => devuelto(p) > 0 && Math.abs(sums(p).net) <= 0.005;
   const effect = p => {
-    if (nada(p)) return 'No es gasto suyo: se anula con el Bizum. No se apunta nada.';
+    if (nada(p)) return 'No es gasto suyo: se anula con ese dinero. No se apunta nada.';
     if (p.u === null) return p.kind === 'deben' ? 'Marque abajo el Bizum que se lo devolvió, o elija el gasto.' : 'Elija a qué gasto corresponde.';
     if (p.kind === 'casa') return 'Sale de los ' + money(casaBudget(fin().months[aud.key])) + ' de ayuda. No se suma como gasto aparte.';
     if (p.kind === 'debia') return 'No cuenta como gasto suyo' + (p.u ? ': se resta de lo que tenía apuntado.' : '.');
@@ -367,7 +385,7 @@
     if (s.net < 0 || (s.now !== null && s.now < 0)) return 'Los Bizum suman más que el gasto. Quite alguno.';
     if (!s.found) return calc + 'Se apunta como gasto nuevo' + (s.picked.length ? ' de ' + money(s.net) : '') + '.' + pend;
     const name = '«' + esc(s.found.name) + '»', v = worth(s.found);
-    if (s.now !== null && !near(s.now, v)) return calc + name + ' pasa de ' + money(v) + ' a ' + money(s.now) + '.' + pend;
+    if (!s.keep && s.now !== null && !near(s.now, v)) return calc + name + ' pasa de ' + money(v) + ' a ' + money(s.now) + '.' + pend;
     return calc + 'Se une a ' + name + '. No se suma otra vez.' + (!near(v, s.total) && !near(v, s.net) ? ' En Alfred sigue en ' + money(v) + '.' : '') + pend;
   };
   const left = () => r2(menu.o.abs - sum(menu.parts, p => evalAmt(p.a) || 0));
@@ -408,14 +426,14 @@
     return h + '</div>';
   }
   function bizums(p, i) {
-    const found = chosen(p), old = found ? (found.ref.back || []) : [], rows = incoming(i), s = sums(p), n = s.picked.length + old.length;
-    const inside = (old.length ? '<p class="note">Ya restados antes: ' + esc(backText(found.ref)) + '.</p>' : '') +
+    const found = chosen(p), old = found ? (found.ref.back || []) : [], rows = incoming(i), s = sums(p), n = s.picked.length + (s.one ? old.length : 0);
+    const inside = (old.length && s.one ? '<p class="note">Ya restados antes: ' + esc(backText(found.ref)) + '.</p>' : '') +
       (rows.length ? '<div class="bk-ins">' + rows.map(x => {
         const on = p.ins.includes(x.n), dup = old.some(b => near(b.amount, x.r.amount));
-        return '<button type="button" class="bk-opt' + (on ? ' on' : '') + '" data-act="bkIn" data-i="' + i + '" data-v="' + x.n + '"><i class="bk-tick">' + (on ? '✓' : '') + '</i><span>' + esc(x.r.desc || 'Ingreso') + '<small>' + dia(x.r.date) + (dup ? ' · parece ya restado' : '') + '</small></span><b>+' + money(x.r.amount) + '</b></button>';
+        return '<button type="button" class="bk-opt' + (on ? ' on' : '') + '" data-act="bkIn" data-i="' + i + '" data-v="' + x.n + '"><i class="bk-tick">' + (on ? '✓' : '') + '</i><span>' + esc(x.r.desc || 'Ingreso') + '<small>' + dia(x.r.date) + (near(x.r.amount, menu.o.abs) ? ' · mismo importe' : '') + (dup ? ' · parece ya restado' : '') + '</small></span><b>+' + money(x.r.amount) + '</b></button>';
       }).join('') + '</div>' : '<p class="note">En este extracto no hay ingresos sin usar.</p>') +
-      '<input class="input" data-bk="hand" data-i="' + i + '" inputmode="decimal" autocomplete="off" placeholder="Otro que no sale aquí (total)" value="' + esc(p.hand) + '" aria-label="Otro Bizum">';
-    return fold(i + 'bz', 'Me devolvieron parte (Bizum)', n ? money(r2(s.was + s.add)) : 'ninguno', inside, 'bk-bz');
+      '<input class="input" data-bk="hand" data-i="' + i + '" inputmode="decimal" autocomplete="off" placeholder="Otro que no sale aquí (total)" value="' + esc(p.hand) + '" aria-label="Otra devolución">';
+    return fold(i + 'bz', 'Me devolvieron el dinero', n ? money(r2(s.was + s.add)) : 'ninguno', inside, 'bk-bz');
   }
   // Con varias partes: cada una toma lo suyo, pero nunca más de lo que queda del pago
   function spread(typed) {
@@ -436,7 +454,7 @@
         (p.kind === 'debia' || p.kind === 'deben' ? '<input class="input" data-bk="who" data-i="' + i + '" placeholder="¿A quién?" value="' + esc(p.who) + '">' : '') +
         picker(p, i) +
         (p.u === '' && (p.kind === 'mio' || p.kind === 'deben') ? '<select class="input" data-bk="cat" data-i="' + i + '" aria-label="En qué fue"><option value="">¿En qué?</option>' + fin().cats.map(c => '<option' + (c === p.cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' : '') +
-        ((p.kind === 'deben' || (p.u !== null && p.kind === 'mio')) && (!chosen(p) || chosen(p).pre !== 'a') ? bizums(p, i) : '') +
+        ((p.kind === 'deben' || p.kind === 'mio') && (!chosen(p) || chosen(p).pre !== 'a') ? bizums(p, i) : '') +
         '<p class="note bk-eff" data-eff="' + i + '">' + effect(p) + '</p></div>').join('') +
       '<p class="note" id="bkLeft"></p><button type="button" class="btn small ghost" data-act="bkAdd">+ Partir en más</button><div class="wiz-btns">' + btn('bkSave', '', 'Guardar') + btn('bkBack', '', 'Volver a la lista', 'ghost') + '</div>');
     total();
@@ -485,7 +503,7 @@
         const list = p.kind === 'casa' ? (m.casa = m.casa || []) : (m.debia = m.debia || []);
         list.push({ id: uid(), date: o.date, amount, desc: o.desc || '', who });
       } else if (found) {
-        if (s.now !== null) setBack(found.ref, s.now, s);
+        if (s.now !== null && !s.keep) setBack(found.ref, s.now, s);
         if (p.kind === 'deben') found.ref.note = ((found.ref.note || '') + ' · me lo devuelve ' + who).trim();
       } else if (!solo) {
         const w = findWeek(o.date), month = w ? fin().months[w.key] : m;
@@ -517,7 +535,8 @@
     aud.solved = (aud.solved || 0) + 1; aud.gone = (aud.gone || 0) + 1;
     return '';
   }
-  const edit = (o, doubt) => { menu = { vista: new Set(), o, doubt, open: openAt(o), parts: [part(o)] }; audWizShow(); };
+  // Si hay un ingreso del mismo importe, se enseña ya abierto
+  const edit = (o, doubt) => { menu = { vista: new Set(), o, doubt, open: openAt(o), parts: [part(o)] }; if (incoming(0).some(x => near(x.r.amount, o.abs))) menu.open.add('0bz'); audWizShow(); };
   const PRE = { gasto: 's', lista: 'e', extra: 'x', reparto: 'a' };
   const part = o => ({ a: txt(o.abs), kind: 'mio', who: '', u: null, cat: '', open: true, ins: [], hand: '' });
   // Abre de entrada la semana del movimiento
