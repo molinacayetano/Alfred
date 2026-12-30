@@ -280,6 +280,8 @@
       const m = fin().months[aud.key];
       list.forEach(a => {
         const o = aud.rows.find(r => r.amount < 0 && is(r, a.r) && !(m.audRows || []).includes(rowKey(r))); if (!o) return;
+        // Lo que quiere revisar se queda pendiente: tampoco lo resuelve solo
+        if (a.pdte) { if (!(m.audNo || []).includes(rowKey(o))) (m.audNo = m.audNo || []).push(rowKey(o)); return; }
         const same = e => plain(e.name).trim() === plain(a.to).trim();
         const ref = a.week != null ? m.spends.find(s => s.week === a.week && Math.abs(repGross(s) - a.amt) < 0.11) : (m.extra ? m.extra.items.find(same) : null) || m.expenses.find(same);
         if (!ref) { lost.push(a.to); return; }
