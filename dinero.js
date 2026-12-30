@@ -265,6 +265,8 @@ function bizumItems() {
   out.sort((a, b) => b.date.localeCompare(a.date));
   const cur = today().slice(0, 7), prev = addMonths(cur + '-01', -1).slice(0, 7);
   [cur, prev].forEach(k => { if (months[k]) months[k].expenses.forEach(e => { if (e.amount > 0) out.push({ id: e.id, key: k, type: 'expenses', date: e.date || k + '-01', name: e.name, it: e }); }); });
+  // Los regalos de la paga extra también admiten Bizum (lo que va a un ahorro, no)
+  [cur, prev].forEach(k => { if (months[k] && months[k].extra) months[k].extra.items.forEach(i => { if (i.amount > 0 && !extraPot(i)) out.push({ id: i.id, key: k, type: 'extra', date: k + '-01', name: i.name, it: i }); }); });
   return out;
 }
 // shares: [{ id, amount }]. Devuelve el aviso de error, o '' si queda repartido.
@@ -293,7 +295,7 @@ function bizumModal(only) {
   const block = (title, type) => { const l = list.filter(x => x.type === type); return l.length ? '<div class="sub-h">' + title + '</div>' + l.map(row).join('') : ''; };
   openModal('Me han hecho un Bizum', field('¿Cuánto?', moneyInput('total', '', 'data-bz-total required')) + field('¿Quién?', inp('who', '', 'placeholder="Ej.: Mamá"')) +
     '<p class="note">Ponga cuánto va a cada cosa. Puede ser solo una parte. Tocar el nombre rellena la cifra.</p><p class="bz-left" id="bzLeft"></p>' +
-    block('Gasto semanal', 'spends') + block('Fijos y variables', 'expenses'), fd => {
+    block('Gasto semanal', 'spends') + block('Fijos y variables', 'expenses') + block('Paga extra', 'extra'), fd => {
     const shares = list.map(x => ({ id: x.id, amount: evalAmt(fd.get('bz_' + x.id)) || 0 }));
     const err = bizumApply(evalAmt(fd.get('total')), String(fd.get('who') || '').trim(), shares);
     if (err) { toast(err); return false; }

@@ -11,7 +11,9 @@ let aud = null;
 const audTok = s => plain(s).split(/[^a-z0-9]+/).filter(w => w.length >= 4);
 const audOverlap = (a, b) => { const t = audTok(b); return audTok(a).some(w => t.includes(w)); };
 const audSpanDays = (a, b) => Math.abs(diffDays(a, b));
-const audName = i => i.src === 'gasto' ? 'Gasto del día a día' : i.src === 'lista' ? 'Lista de gastos' : 'Reparto del sueldo';
+const audName = i => i.src === 'gasto' ? 'Gasto del día a día' : i.src === 'lista' ? 'Lista de gastos' : i.src === 'extra' ? 'Paga extra' : 'Reparto del sueldo';
+// Lo que salió del banco: lo apuntado más los Bizum que le devolvieron.
+const audGross = x => r2(x.amount + sum(x.back || [], b => b.amount));
 
 // Las fechas del mes en Alfred: de la primera semana al final de la última.
 function audPeriod(key) { const w = fin().months[key].weeks; return { from: w[0], to: addDays(w[w.length - 1], 6) }; }
@@ -33,9 +35,11 @@ function audBuild(rows, key, fileName) {
   const add = (it, ok) => (it.ref.otra ? other : ok ? items : skipped).push(it);
   m.spends.forEach(s => {
     const week = m.weeks[s.week], day = s.date || null;
-    add({ src: 'gasto', ref: s, amount: s.amount, date: day, name: s.note || s.cat || 'Gasto' }, day ? day >= lo && day <= hi : covers(week, addDays(week, 6)));
+    add({ src: 'gasto', ref: s, amount: audGross(s), date: day, name: s.note || s.cat || 'Gasto' }, day ? day >= lo && day <= hi : covers(week, addDays(week, 6)));
   });
-  m.expenses.filter(e => e.amount > 0).forEach(e => add({ src: 'lista', ref: e, amount: e.amount, date: null, name: e.name }, monthFull));
+  m.expenses.filter(e => audGross(e) > 0).forEach(e => add({ src: 'lista', ref: e, amount: audGross(e), date: null, name: e.name }, monthFull));
+  // La paga extra sirve para emparejar; no cuenta como «sobra» si no sale en este extracto.
+  (m.extra ? m.extra.items : []).filter(i => audGross(i) > 0).forEach(i => add({ src: 'extra', ref: i, amount: audGross(i), date: null, name: i.name }, false));
   m.alloc.filter(a => a.amount > 0).forEach(a => add({ src: 'reparto', ref: a, amount: a.amount, date: null, name: a.name }, monthFull));
   const outs = inside.filter(r => r.amount < 0).map(r => Object.assign({}, r, { abs: -r.amount })).sort((a, b) => b.abs - a.abs);
   const matched = [], doubts = [];
@@ -57,7 +61,7 @@ function audBuild(rows, key, fileName) {
   const ins = inside.filter(r => r.amount > 0), incomes = [{ name: 'Sueldo', v: m.salary }].concat(m.extra ? [{ name: 'Paga extra', v: m.extra.income }] : []);
   const inOk = [], inNew = [];
   ins.forEach(r => { const h = incomes.find(x => !x.used && x.v > 0 && Math.abs(x.v - r.amount) <= Math.max(1, x.v * 0.01)); if (h) { h.used = true; inOk.push({ r, name: h.name }); } else inNew.push(r); });
-  return { key, file: fileName, rows, lo, hi, per, outside, matched, doubts, missing, inOk, inNew, only: items.filter(i => !i.used), skipped: skipped.filter(i => !i.used), other,
+  return { key, file: fileName, rows, lo, hi, per, outside, matched, doubts, missing, inOk, inNew, only: items.filter(i => !i.used), skipped: skipped.filter(i => !i.used && i.src !== 'extra'), other,
     bankOut: r2(sum(outs, o => o.abs)), bankIn: r2(sum(ins, r => r.amount)), alfredOut: r2(sum(cand.filter(i => i.used || items.includes(i)), i => i.amount)) };
 }
 function audVerdict(a) {
