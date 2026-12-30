@@ -69,3 +69,27 @@
   document.addEventListener('pointerup', e => { if (x0 == null) return; const d = e.clientX - x0; x0 = null; if (Math.abs(d) < 50 || Math.abs(e.clientY - y0) > 50) return; const K = finKeys(), k = K[K.indexOf(selKey()) - Math.sign(d)]; if (k) va(k); });
   window.addEventListener('hashchange', () => { dia = null; caja = -1; abierto = false; });
 })();
+
+/* 30-12-2026 (alfred-92): el selector de archivos no se pierde y el repaso se puede seguir */
+(() => {
+  // Al volver del selector, la sincronización redibuja la pantalla y borraba el botón que esperaba el archivo.
+  // Por eso se elige siempre con una copia que vive fuera de la pantalla.
+  const caja = document.createElement('div'); caja.hidden = true; document.body.appendChild(caja);
+  document.addEventListener('click', e => {
+    const f = e.target; if (!f || f.tagName !== 'INPUT' || f.type !== 'file' || caja.contains(f)) return;
+    e.preventDefault(); e.stopPropagation();
+    const c = f.cloneNode(); caja.textContent = ''; caja.appendChild(c); c.click();
+  }, true);
+
+  // Se cierre como se cierre, la tarjeta para seguir aparece al momento
+  const cierra = closeModal;
+  closeModal = function () { const era = document.querySelector('#modal:not(.hidden) .bk'); cierra(); if (era && currentView() === 'finanzas') render(); };
+  const vista = VIEWS.finanzas;
+  VIEWS.finanzas = () => {
+    const g = repGuardado(); if (!g) return vista();
+    const c = '<section class="card wide bk-sigue"><h3>Repaso de ' + monthLabel(g.key).toLowerCase() + ' a medias</h3><p class="note">' + esc(g.falta || 'Todo resuelto. Falta darlo por bueno.') + '</p><div class="btn-row"><button class="btn" data-act="repSeguir">Seguir</button><button class="btn ghost" data-act="repDejar">Descartar</button></div></section>';
+    const h = vista(), i = h.indexOf('</header>');
+    return i < 0 ? c + h : h.slice(0, i + 9) + c + h.slice(i + 9);
+  };
+  render();
+})();

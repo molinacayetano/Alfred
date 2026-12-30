@@ -290,3 +290,10 @@ audFile = async function (file) {
   }
   return repFile(file);
 };
+
+/* ---------- Seguir luego ---------- */
+// Se guarda solo en este aparato: las líneas del extracto no van a la nube
+const REP_KEY = 'alfred_repaso';
+function repGuarda(falta, extra) { if (aud && aud.kind === 'personal') try { localStorage.setItem(REP_KEY, JSON.stringify(Object.assign({ key: aud.key, file: aud.file, check: aud.check, rows: aud.rows, falta }, extra))); } catch (e) { /* sin sitio: se sigue mientras la aplicación esté abierta */ } }
+function repBorra() { localStorage.removeItem(REP_KEY); }
+function repGuardado() { try { const g = JSON.parse(localStorage.getItem(REP_KEY)); return g && Array.isArray(g.rows) && fin().months[g.key] ? g : null; } catch (e) { return null; } }

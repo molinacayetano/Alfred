@@ -112,10 +112,17 @@
   const sect = (id, title, n, body) => '<details class="bk-g" data-bkf="' + id + '"' + (folds.has(id) ? ' open' : '') + '><summary><span>' + title + '</span><small>' + n + '</small></summary><div class="bk-in">' + body + '</div></details>';
   const net = l => { const v = r2(sum(l, r => r.amount)); return v > 0 ? '+' + money(v) : money(-v); };
   const short = d => String(d || 'Sin concepto').replace(/,? ?Tarj(eta|\.).*$/i, '').replace(/,? ?Comision.*$/i, '');
+  ACTIONS.repSeguir = () => {
+    const g = repGuardado(); if (!g) { render(); return; }
+    if (!aud || aud.kind !== 'personal' || aud.key !== g.key) { aud = Object.assign(audBuild(g.rows, g.key, g.file), { kind: 'personal', check: g.check }); tuned = g.tuned || []; past.length = 0; shown = 0; }
+    menu = null; finTab = 'personal'; remake(); audWizShow();
+  };
+  ACTIONS.repDejar = async () => { if (await pregunta('¿Descartar el repaso?\nLo que ya corrigió se queda guardado.', { si: 'Descartar' })) { repBorra(); aud = null; audSol = null; render(); } };
   audWizShow = function () {
     if (menu) return drawMenu();
     const v = audVerdict(aud), dudas = aud.auto.filter(a => a.duda), ok = aud.auto.filter(a => !a.duda), only = v.only, m = fin().months[aud.key];
     const todo = aud.doubts.length + aud.missing.length + dudas.length + aud.fixes.length, c = aud.check;
+    repGuarda(todo ? (todo === 1 ? 'Queda 1 cosa.' : 'Quedan ' + todo + ' cosas.') : '', { tuned });
     let h = ring() + '<h2>' + (todo ? (todo === 1 ? 'Queda 1 cosa' : 'Quedan ' + todo + ' cosas') : 'Todo resuelto') + '</h2>';
     if (c && c.can) h += '<p class="note">' + (c.ok === c.can ? 'He leído bien el extracto: cada línea cuadra con el saldo del banco.' : '<span class="neg">Ojo: ' + (c.can - c.ok) + ' líneas del extracto no cuadran con el saldo.</span>') + '</p>';
     if (tuned.length) { const k = tuned.filter(t => t[3]).length, c2 = tuned.length - k; h += '<p class="note">' + [c2 ? 'He corregido ' + c2 + (c2 === 1 ? ' importe' : ' importes') : '', k ? (c2 ? 'he' : 'He') + ' quitado ' + k + (k === 1 ? ' apunte repetido' : ' apuntes repetidos') : ''].filter(Boolean).join(' y ') + '. Lo tiene en «Corregido solo».</p>'; }
@@ -134,11 +141,12 @@
     if (aud.outside.length) h += sect('out', 'De otro mes', aud.outside.length, aud.outside.map(r => line(short(r.desc), fmtShort(r.date), signed(r.amount))).join(''));
     h += '</div>';
     if ((m.casa || []).length) h += line('Bizum que falta a casa', 'Puesto en compras: ' + money(casaSpent(m)), money(Math.max(0, r2(casaBudget(m) - casaSpent(m)))));
-    h += '<div class="wiz-btns">' + btn('bkEnd', '', 'Dar el mes por bueno') + (past.length ? btn('bkUndo', '', '↶ Volver al de antes', 'ghost') : '') + btn('finComp', '', 'Gastos compartidos', 'ghost') + btn('closeModal', '', 'Seguir luego', 'ghost') + '</div>';
+    h += '<div class="wiz-btns">' + btn('bkEnd', '', 'Dar el mes por bueno') + (past.length ? btn('bkUndo', '', '↶ Volver al de antes', 'ghost') : '') + btn('finComp', '', 'Gastos compartidos', 'ghost') + btn('repLuego', '', 'Seguir luego', 'ghost') + '</div>';
     box(h);
   };
   audPreview = a => { const n = a.fixes.length + a.doubts.length + a.missing.length + a.auto.filter(x => x.duda).length; return '<section class="card wide c-imp"><h3>Revisión de ' + monthLabel(a.key).toLowerCase() + '</h3><p class="note">' + (n ? 'Quedan ' + n + ' por mirar.' : 'Todo resuelto.') + '</p><select class="input" data-aud="month" aria-label="Mes de Alfred">' + finKeys().map(k => '<option value="' + k + '"' + (k === a.key ? ' selected' : '') + '>' + monthLabel(k) + '</option>').join('') + '</select><div class="btn-row" style="margin-top:12px"><button class="btn" data-act="audWiz">Seguir</button><button class="btn ghost" data-act="audCancel">Cerrar</button></div></section>'; };
   const mark = (o, id) => { const m = fin().months[aud.key]; (m.audRows = m.audRows || []).push(rowKey({ date: o.date, amount: o.amount, desc: o.desc })); if (id) (m.audIds = m.audIds || []).push(id); };
+  ACTIONS.repLuego = () => { closeModal(); render(); toast('Guardado. Lo tiene arriba, en Finanzas'); };
   Object.assign(ACTIONS, {
     bkYes(el) { const x = aud.doubts[el.dataset.i]; if (x) step(() => mark(x.o, x.i.ref.id)); },
     bkSkip(el) { const o = aud.missing[el.dataset.i]; if (o) step(() => mark(o)); },
@@ -162,7 +170,7 @@
       // Lo explicado queda anotado: si sube otra vez el mismo extracto, no vuelve a salir
       aud.auto.forEach(g => { g.rows.forEach(r => (r.amount < 0 ? mark(r) : (m.audIns = m.audIns || []).push(rowKey(r)))); (m.audIds = m.audIds || []).push(...g.items); });
       aud.matched.forEach(x => { mark(x.o, x.i.ref.id); if (x.i.src === 'lista') repLearn(x.o.desc, x.i.name); });
-      audDone(aud.key); aud = null; audSol = null; past.length = 0; closeModal(); save(); render(); toast('Mes dado por bueno');
+      audDone(aud.key); repBorra(); aud = null; audSol = null; past.length = 0; closeModal(); save(); render(); toast('Mes dado por bueno');
     }
   });
   document.addEventListener('toggle', e => { const id = e.target.dataset && e.target.dataset.bkf; if (id) { if (e.target.open) folds.add(id); else folds.delete(id); } }, true);

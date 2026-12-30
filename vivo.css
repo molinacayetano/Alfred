@@ -281,3 +281,5 @@ button.vk { cursor: pointer; }
 .bk-cachos .sub { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
 .bk-cachos .sub b { white-space: nowrap; }
 .bk-q .bk-chip.on { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--text); border-color: var(--accent); }
+.bk-sigue { text-align: center; margin-bottom: 14px; border-color: var(--accent); }
+.bk-sigue .btn-row { justify-content: center; }

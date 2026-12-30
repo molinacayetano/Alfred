@@ -79,7 +79,7 @@ function audPending() {
   return d.slice(8) <= '10' && f.months[prev] && !(f.revisado || {})[prev] ? prev : null;
 }
 function audCard() {
-  if (aud && aud.kind === 'personal') return audPreview(aud);
+  if (aud && aud.kind === 'personal' && !(typeof repGuardado === 'function' && repGuardado())) return audPreview(aud);
   const p = audPending();
   return '<section class="card wide"><h3>🧾 Revisar con el extracto del banco</h3>' + (p ? '<p class="note warn-note">Falta subir el extracto de ' + monthLabel(p).toLowerCase() + ' y verificar las cuentas.</p>' : '') +
     '<p class="note">Suba el Excel, CSV o PDF del banco. Alfred solo audita: le dice qué cuadra, qué falta y qué sobra. No apunta ni cambia nada.</p>' +
@@ -124,7 +124,7 @@ async function audFile(file) {
   } catch (e) { aud = null; dice('No he podido leer el extracto: ' + e.message + '.'); }
 }
 Object.assign(ACTIONS, {
-  audCancel() { aud = null; render(); },
+  audCancel() { aud = null; if (typeof repBorra === 'function') repBorra(); render(); },
   audOk() { audDone(aud.key); aud = null; save(); render(); toast('Mes dado por revisado'); },
   audDoubt(el) { aud.doubts[Number(el.dataset.i)].ok = el.dataset.v === '1'; render(); },
   audOtra(el) { const i = audVerdict(aud).only[Number(el.dataset.n)]; if (!i) return; i.ref.otra = true; save(); aud = Object.assign(audBuild(aud.rows, aud.key, aud.file), { kind: 'personal' }); render(); }
