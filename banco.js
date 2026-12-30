@@ -34,6 +34,12 @@
     try { out = build(keep.filter(r => !solved.done.has(r)), key, file); } finally { m.spends = sp; m.expenses = ex; m.alloc = al; m.extra = xt; }
     out.rows = rows; out.handled = rows.length - keep.length; out.auto = solved.auto; out.spent = solved.done;
     out.misread = misread(rows, out.auto);
+    out.fixes = repShared(rows, key).fixes;
+    ((audSol && audSol.key === key && audSol.quitar) || []).forEach(q => {
+      const l = m.expenses.filter(e => plain(e.name).trim() === plain(q.name).trim() && near(e.amount, q.amount));
+      l.slice(q.keep).forEach(e => out.fixes.push({ id: 'd' + e.id, ref: e, name: e.name, to: 0, del: true, why: q.why }));
+    });
+    out.fixes = out.fixes.filter(x => !(m.audSame || []).includes(x.id));
     return out;
   };
 
@@ -71,7 +77,7 @@
     past.push(before); if (past.length > 15) past.shift();
     menu = null; remake(); save(); render(); audWizShow(); return true;
   }
-  audWizStart = function () { past.length = 0; folds.clear(); shown = 0; menu = null; audWizShow(); };
+  audWizStart = function () { past.length = 0; folds.clear(); shown = 0; menu = null; remake(); audWizShow(); };
   const line = (label, sub, amt, more) => '<div class="row"><span class="label">' + esc(label) + (sub ? '<small class="sub">' + esc(sub) + '</small>' : '') + '</span><span class="meta">' + amt + '</span>' + (more || '') + '</div>';
   const mini = (act, i, label, on) => '<button type="button" class="bk-chip' + (on ? ' on' : '') + '" data-act="' + act + '" data-i="' + i + '">' + label + '</button>';
   const sect = (id, title, n, body) => '<details class="bk-g" data-bkf="' + id + '"' + (folds.has(id) ? ' open' : '') + '><summary><span>' + title + '</span><small>' + n + '</small></summary><div class="bk-in">' + body + '</div></details>';
@@ -80,10 +86,11 @@
   audWizShow = function () {
     if (menu) return drawMenu();
     const v = audVerdict(aud), dudas = aud.auto.filter(a => a.duda), ok = aud.auto.filter(a => !a.duda), only = v.only, m = fin().months[aud.key];
-    const todo = aud.doubts.length + aud.missing.length + dudas.length, c = aud.check;
+    const todo = aud.doubts.length + aud.missing.length + dudas.length + aud.fixes.length, c = aud.check;
     let h = ring() + '<h2>' + (todo ? (todo === 1 ? 'Queda 1 cosa' : 'Quedan ' + todo + ' cosas') : 'Todo resuelto') + '</h2>';
     if (c && c.can) h += '<p class="note">' + (c.ok === c.can ? 'He leído bien el extracto: cada línea cuadra con el saldo del banco.' : '<span class="neg">Ojo: ' + (c.can - c.ok) + ' líneas del extracto no cuadran con el saldo.</span>') + '</p>';
     if (aud.misread.length) h += '<div class="bk-aviso"><b>Hay ' + aud.misread.length + ' apuntes que sobran</b><span>Los creó el repaso al leer mal el extracto. Suman ' + money(sum(aud.misread, x => x.s.amount)) + '.</span>' + aud.misread.map(x => '<small>' + esc(short(String(x.s.note || x.s.desc).replace(/^.*Fecha valor: \S+ · /, ''))) + ' · ' + money(x.s.amount) + '</small>').join('') + btn('bkClean', '', 'Quitarlos') + '</div>';
+    if (aud.fixes.length) h += '<div class="bk-h">Le propongo corregir</div>' + aud.fixes.map((x, i) => '<div class="bk-q">' + line(x.name, x.why, x.del ? 'Quitar ' + money(x.ref.amount) : money(x.ref.amount) + ' → ' + money(x.to)) + '<div class="bk-chips">' + mini('bkFix', i, x.del ? 'Quitar' : 'Corregir', true) + mini('bkSame', i, 'Dejarlo igual') + '</div></div>').join('');
     if (aud.doubts.length) h += '<div class="bk-h">¿Es lo mismo?</div>' + aud.doubts.map((x, i) => '<div class="bk-q">' + line(short(x.o.desc), fmtShort(x.o.date) + ' · Alfred: ' + x.i.name + ', ' + money(x.i.amount), money(x.o.abs)) + '<div class="bk-chips">' + mini('bkYes', i, 'Sí', true) + mini('bkNo', i, 'No, elegir otro') + '</div></div>').join('');
     if (aud.missing.length) h += '<div class="bk-h">Sin apuntar</div>' + aud.missing.map((o, i) => '<div class="bk-q">' + line(short(o.desc), fmtShort(o.date), money(o.abs)) + '<div class="bk-chips">' + mini('bkEdit', i, 'Elegir gasto', true) + mini('bkSkip', i, 'No es gasto mío') + '</div></div>').join('');
     if (dudas.length) h += '<div class="bk-h">Para que lo sepa</div>' + dudas.map(a => '<div class="bk-q">' + line(a.txt, a.duda, net(a.rows)) + '<div class="bk-chips">' + mini('bkSeen', aud.auto.indexOf(a), 'Entendido', true) + '</div></div>').join('');
@@ -96,10 +103,10 @@
     if (aud.outside.length) h += sect('out', 'De otro mes', aud.outside.length, aud.outside.map(r => line(short(r.desc), fmtShort(r.date), signed(r.amount))).join(''));
     h += '</div>';
     if ((m.casa || []).length) h += line('Bizum que falta a casa', 'Puesto en compras: ' + money(casaSpent(m)), money(Math.max(0, r2(casaBudget(m) - casaSpent(m)))));
-    h += '<div class="wiz-btns">' + btn('bkEnd', '', 'Dar el mes por bueno') + (past.length ? btn('bkUndo', '', '↶ Volver al de antes', 'ghost') : '') + btn('closeModal', '', 'Seguir luego', 'ghost') + '</div>';
+    h += '<div class="wiz-btns">' + btn('bkEnd', '', 'Dar el mes por bueno') + (past.length ? btn('bkUndo', '', '↶ Volver al de antes', 'ghost') : '') + ((fin().comp || []).length ? btn('finComp', '', 'Gastos compartidos', 'ghost') : '') + btn('closeModal', '', 'Seguir luego', 'ghost') + '</div>';
     box(h);
   };
-  audPreview = a => { const n = a.doubts.length + a.missing.length + a.auto.filter(x => x.duda).length; return '<section class="card wide c-imp"><h3>Revisión de ' + monthLabel(a.key).toLowerCase() + '</h3><p class="note">' + (n ? 'Quedan ' + n + ' por mirar.' : 'Todo resuelto.') + '</p><select class="input" data-aud="month" aria-label="Mes de Alfred">' + finKeys().map(k => '<option value="' + k + '"' + (k === a.key ? ' selected' : '') + '>' + monthLabel(k) + '</option>').join('') + '</select><div class="btn-row" style="margin-top:12px"><button class="btn" data-act="audWiz">Seguir</button><button class="btn ghost" data-act="audCancel">Cerrar</button></div></section>'; };
+  audPreview = a => { const n = a.fixes.length + a.doubts.length + a.missing.length + a.auto.filter(x => x.duda).length; return '<section class="card wide c-imp"><h3>Revisión de ' + monthLabel(a.key).toLowerCase() + '</h3><p class="note">' + (n ? 'Quedan ' + n + ' por mirar.' : 'Todo resuelto.') + '</p><select class="input" data-aud="month" aria-label="Mes de Alfred">' + finKeys().map(k => '<option value="' + k + '"' + (k === a.key ? ' selected' : '') + '>' + monthLabel(k) + '</option>').join('') + '</select><div class="btn-row" style="margin-top:12px"><button class="btn" data-act="audWiz">Seguir</button><button class="btn ghost" data-act="audCancel">Cerrar</button></div></section>'; };
   const mark = (o, id) => { const m = fin().months[aud.key]; (m.audRows = m.audRows || []).push(rowKey({ date: o.date, amount: o.amount, desc: o.desc })); if (id) (m.audIds = m.audIds || []).push(id); };
   Object.assign(ACTIONS, {
     bkYes(el) { const x = aud.doubts[el.dataset.i]; if (x) step(() => mark(x.o, x.i.ref.id)); },
@@ -107,6 +114,15 @@
     bkOther(el) { const i = audVerdict(aud).only[el.dataset.i]; if (i) step(() => { i.ref.otra = true; }); },
     bkSeen(el) { const a = aud.auto[el.dataset.i]; if (a) step(() => { const m = fin().months[aud.key]; a.rows.forEach(r => (r.amount < 0 ? mark(r) : (m.audIns = m.audIns || []).push(rowKey(r)))); (m.audIds = m.audIds || []).push(...a.items); }); },
     bkWrong(el) { const a = aud.auto[el.dataset.i]; if (a) step(() => { const m = fin().months[aud.key]; (m.audNo = m.audNo || []).push(...a.rows.map(rowKey)); }); },
+    bkFix(el) {
+      const x = aud.fixes[el.dataset.i]; if (!x) return;
+      step(() => {
+        const m = fin().months[aud.key];
+        if (x.del) { m.expenses = m.expenses.filter(e => e !== x.ref); return; }
+        setAmount(x.ref, x.raw); x.ref.back = x.back.map(b => Object.assign({ id: uid() }, b));
+      });
+    },
+    bkSame(el) { const x = aud.fixes[el.dataset.i]; if (x) step(() => { const m = fin().months[aud.key]; (m.audSame = m.audSame || []).push(x.id); }); },
     bkClean() { step(() => { aud.misread.forEach(x => { x.m[x.l] = x.m[x.l].filter(s => s !== x.s); }); }); toast('Quitados'); },
     bkUndo() { const b = past.pop(); if (!b) return; fin().months = JSON.parse(b); menu = null; remake(); save(); render(); audWizShow(); toast('Deshecho'); },
     bkEnd() {

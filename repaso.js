@@ -23,6 +23,44 @@ function repSubset(list, target, tol, max, first, unique) {
 }
 const repShop = r => plain(r.desc).replace(/^(compra bizum|compra internet en|compra|pago movil en|bizum a favor de|bizum de)\s+/, '').split(/[\s,*.]+/).slice(0, 2).join(' ');
 
+/* Gastos compartidos fijos. fin().comp = [{ item: 'Claude', bank: 'claude', n: 3, who: [['Nombre', 1]] }]
+   El precio sale del banco cada mes; cada persona paga las partes que tenga. */
+function repShared(rows, key) {
+  const m = fin().months[key], per = audPeriod(key), inside = r => r.date >= per.from && r.date <= per.to, out = { groups: [], fixes: [] };
+  const list = (fin().comp || []).map(c => {
+    const e = m.expenses.find(x => plain(x.name).trim() === plain(c.item).trim()), w = plain(c.item).split(/[^a-z0-9]+/).filter(x => x.length >= 5);
+    const all = rows.filter(r => inside(r) && r.amount < 0 && plain(r.desc).split(/[^a-z0-9]+/).some(t => w.some(x => t.startsWith(x))));
+    const cost = -sum(all.filter(r => plain(r.desc).includes(plain(c.bank))), r => r.amount);
+    return { c, e, all, each: r2(cost / c.n), back: [] };
+  }).filter(x => x.e && x.each > 0);
+  const people = [...new Set([].concat(...list.map(x => x.c.who.map(w => w[0]))))], used = [];
+  people.forEach(p => {
+    const owes = list.map(x => ({ x, v: r2(x.each * (x.c.who.find(w => w[0] === p) || [0, 0])[1]) })).filter(o => o.v > 0), due = r2(sum(owes, o => o.v));
+    const b = rows.filter(r => inside(r) && r.amount > 0 && /bizum|transfer/i.test(r.desc) && !used.includes(r) && plain(r.desc).includes(plain(p)) && Math.abs(r.amount - due) <= due * 0.35).sort((a, c) => Math.abs(a.amount - due) - Math.abs(c.amount - due))[0];
+    if (!b) { out.groups.push({ who: p, due, row: null }); return; }
+    used.push(b); let rest = b.amount;
+    owes.forEach((o, i) => { const v = i === owes.length - 1 ? rest : Math.min(rest, o.v); rest = r2(rest - v); if (v > 0) o.x.back.push({ who: p, amount: r2(v), date: b.date }); });
+    out.groups.push({ who: p, due, row: b });
+  });
+  out.list = list;
+  list.forEach(x => {
+    const gross = r2(-sum(x.all, r => r.amount)), mine = r2(gross - sum(x.back, b => b.amount));
+    if (x.back.length && mine >= 0 && Math.abs(mine - x.e.amount) > 0.05) out.fixes.push({ id: 'c' + x.e.id, ref: x.e, name: x.e.name, to: mine, back: x.back, raw: [gross].concat(x.back.map(b => b.amount)).map(v => amtText(v)).join('-'), why: 'El banco cobró ' + money(gross) + ' y le pagaron ' + x.back.map(b => b.who + ' ' + money(b.amount)).join(' y ') + '.' });
+  });
+  return out;
+}
+const compText = () => (fin().comp || []).map(c => c.item + ' | ' + c.bank + ' | ' + c.n + ' | ' + c.who.map(w => w[0] + (w[1] > 1 ? ' x' + w[1] : '')).join(', ')).join('\n');
+ACTIONS.finComp = () => openModal('Gastos compartidos', '<p class="note">Una línea por gasto: nombre en Alfred | palabra del banco | entre cuántos | quién le paga. «x2» si alguien paga dos partes.</p><textarea class="input" name="comp" rows="6" placeholder="Música | spotify | 3 | Ana, Luis x2">' + esc(compText()) + '</textarea>', fd => {
+  const out = [];
+  for (const l of String(fd.get('comp')).split('\n').map(x => x.trim()).filter(Boolean)) {
+    const [item, bank, n, who] = l.split('|').map(x => x.trim());
+    if (!item || !bank || !(Number(n) > 1) || !who) { toast('Revise la línea «' + l.slice(0, 30) + '»'); return false; }
+    out.push({ item, bank, n: Number(n), who: who.split(',').map(w => w.trim()).filter(Boolean).map(w => { const x = w.match(/^(.*?)\s+x(\d+)$/i); return x ? [x[1], Number(x[2])] : [w, 1]; }) });
+  }
+  fin().comp = out; save(); render(); toast('Guardado');
+  if (aud) setTimeout(() => ACTIONS.audWiz ? audWizStart() : 0, 50);
+});
+
 function repasoSolve(rows, key) {
   const m = fin().months[key], done = new Set(), ids = new Set(m.audIds || []), auto = [];
   const items = [];
@@ -52,6 +90,13 @@ function repasoSolve(rows, key) {
     if (lost.length && done.has(rs[0])) auto[auto.length - 1].lost = lost;
   });
 
+  // Compartidos de todos los meses
+  const sh = repShared(rows, key);
+  if (sh.list.length) {
+    const rs = [...new Set([].concat(...sh.list.map(x => x.all)).concat(sh.groups.map(g => g.row).filter(Boolean)))].filter(r => !done.has(r));
+    const bad = sh.groups.filter(g => !g.row || g.due - g.row.amount > 0.5).map(g => g.who + (g.row ? ' pagó ' + money(g.row.amount) + ' y le tocaban ' + money(g.due) : ' aún no ha pagado sus ' + money(g.due)));
+    if (rs.length) take(rs, 'Compartido: ' + sh.list.map(x => x.e.name + ' entre ' + x.c.n).join(' y '), sh.list.map(x => items.find(i => i.ref === x.e)).filter(Boolean), bad.length ? bad.join('. ') + '.' : '');
+  }
   // 1. Devoluciones: la compra y su devolución se anulan
   const isBack = r => r.amount > 0 && /devoluci[oó]n compra|reembolso|refund/i.test(r.desc);
   left(isBack).forEach(b => {
@@ -155,7 +200,8 @@ audFile = async function (file) {
       const d = JSON.parse(await file.text());
       if (d.alfred !== 'repaso' || !fin().months[d.key]) throw new Error('no es un repaso de un mes que tenga aquí');
       const rows = d.rows.map(r => ({ date: r[0], desc: r[1], amount: r[2] }));
-      audSol = { key: d.key, rows, sol: d.sol, parts: d.parts || {} };
+      audSol = { key: d.key, rows, sol: d.sol, parts: d.parts || {}, quitar: d.quitar || [] };
+      if (d.comp) fin().comp = d.comp;
       aud = Object.assign(audBuild(rows, d.key, file.name), { kind: 'personal', check: d.check });
       finTab = 'personal'; render(); audWizStart();
     } catch (e) { aud = null; audSol = null; dice('No he podido abrir el repaso: ' + e.message + '.'); }
