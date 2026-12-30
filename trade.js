@@ -32,7 +32,7 @@ function trApply(m, sign) {
 }
 function trAdd(m) { trade().movs.push(m); trApply(m, 1); }
 // La hoja de cuentas recibe lo mismo
-const sanCola = (m, sign) => { if (m.san && TR_POTS[m.pot] && typeof cuQueue === 'function') cuQueue(TR_POTS[m.pot].pot, r2(sign * m.amount)); };
+const sanCola = (m, sign) => { if ((m.san || (m.hoja && m.apply)) && TR_POTS[m.pot] && typeof cuQueue === 'function') cuQueue(TR_POTS[m.pot].pot, r2(sign * m.amount)); };
 function trRemove(m) { trApply(m, -1); const t = trade(); t.movs.splice(t.movs.indexOf(m), 1); }
 function trChange(m, patch) { trApply(m, -1); Object.assign(m, patch); trApply(m, 1); }
 const trSince = date => { const s = trade().since; return !s || !date || date > s; };
@@ -56,7 +56,14 @@ const RULES = [
   ['coche', 'Parking y peajes', /peaje|autopista|parking|aparcam|saba\b|telpark|easypark/],
   ['coche', 'Neumáticos', /neumatic|confortauto|euromaster/],
   ['coche', 'Taller y piezas', /taller|norauto|midas|aurgi|feu ?vert|recambio|oscaro|autodoc/],
-  ['coche', 'ITV', /\bitv\b/]
+  ['coche', 'ITV', /\bitv\b/],
+  // Sus reglas (30-12-2026): Mutua y Taller Lara son coche, y todo lo que hable de coches
+  ['coche', 'Seguro e impuestos', /\bmutua\b|seguro (de |del )?(coche|auto)/],
+  ['coche', 'Taller y piezas', /taller|\bcoches?\b|\bautos?\b|automovil|automocion|vehiculo|mecanic|carglass|lavadero|lavado|car ?wash|\bgaraje\b|\bseat\b/],
+  ['viajes', 'Transporte', /air ?europa|volotea|transavia|lufthansa|\bklm\b|air ?france|norwegian|tap (air|portugal)|emirates|qatar|air ?asia|jetstar|lion air|skyscanner|kiwi\.com|\bavion|billete|\bgrab\b/],
+  ['viajes', 'Alojamiento', /expedia|hostelworld|alojamiento|resort/],
+  ['viajes', 'Otros', /viaje|\btrip\b|civitatis|getyourguide|klook|equipaje|aduana de pasajeros/],
+  ['amazon', 'Otros', /amazon|amzn|\bamz\b/]
 ];
 function trClassify(desc, amount) {
   const d = plain(desc), learned = trade().rules[merchantKey(desc)];
@@ -65,7 +72,6 @@ function trClassify(desc, amount) {
   if (/inter[e]s|interest|dividend|saveback/.test(d)) return { pot: 'pendiente', cat: '', why: 'Intereses o premios: usted decide a qué apartado van.' };
   const r = RULES.find(x => x[2].test(d));
   if (r) return { pot: r[0], cat: r[1], why: '' };
-  if (/amazon|amzn/.test(d)) return { pot: 'pendiente', cat: '', why: '¿Compra suya o del negocio?' };
   return { pot: 'pendiente', cat: '', why: 'No sé de qué apartado es.' };
 }
 
@@ -237,7 +243,46 @@ function trPrepare() {
     if (i >= 0) { same.splice(i, 1); trImp.dups++; return; }
     trImp.items.push(Object.assign(r, trClassify(r.desc, r.amount)));
   });
+  trCorte(rows);
   trImp.items.sort((a, b) => (b.pot === 'pendiente') - (a.pot === 'pendiente') || a.date.localeCompare(b.date));
+}
+// El total de Trade Republic según Alfred
+function trTotal() {
+  const pend = sum(trade().movs.filter(m => m.pot === 'pendiente' && m.apply), m => m.amount);
+  return r2(sum(Object.keys(TR_POTS), k => (trBal(k) ? trBal(k).balance : 0)) + pend - (typeof cuOutside === 'function' ? cuOutside() : 0));
+}
+// El saldo final del extracto y su último día (solo PDF, y solo si todas las líneas cuadran)
+function trCierre() {
+  const c = trImp.sheets[0] && trImp.sheets[0].check;
+  return c && c.bal != null ? { bal: c.bal, hasta: buildRows(trImp.sheets[trImp.si].rows, trImp.map).map(r => r.date).sort().pop() } : null;
+}
+// Lo que Alfred ya sumó con una fecha posterior al extracto
+const trDespues = hasta => r2(sum(trade().movs.filter(m => m.apply && m.date > hasta), m => m.amount));
+/* Qué movimientos ya están contados en sus saldos. Los extractos se solapan:
+   con uno anterior, manda su último día. La primera vez, se busca en qué punto del extracto coincide el saldo. */
+function trCorte(rows) {
+  const t = trade();
+  let desde = t.hasta || null;
+  const c = trCierre();
+  if (!desde && c) {
+    const l = rows.slice().sort((a, b) => a.date.localeCompare(b.date)), target = r2(trTotal() - trDespues(c.hasta));
+    let v = c.bal;
+    for (let i = l.length - 1; i >= -1; i--) {
+      if (Math.abs(v - target) < 0.02) { desde = i < 0 ? addDays(l[0].date, -1) : l[i].date; break; }
+      if (i >= 0) v = r2(v - l[i].amount);
+    }
+    // Sin punto claro: sus saldos ya mandan. Todo es historial y solo se cuadra la diferencia
+    if (!desde) desde = c.hasta;
+  }
+  trImp.desde = desde;
+  trImp.items.forEach(x => { if (desde && x.date && x.date <= desde) x.viejo = true; });
+  // Un gasto del coche que ya restó del fondo al apuntarlo no se resta otra vez
+  const puestos = ((S.car && S.car.expenses) || []).filter(e => e.fondo < 0);
+  trImp.items.forEach(x => {
+    if (x.viejo || x.amount >= 0) return;
+    const i = puestos.findIndex(e => Math.abs(e.fondo - x.amount) < 0.006 && Math.abs(diffDays(e.date, x.date)) <= 6);
+    if (i >= 0) { puestos.splice(i, 1); x.viejo = true; }
+  });
 }
 // Traspasos que ya sumó al marcar ✓ en el reparto o en la paga extra: no se cuentan otra vez
 function trSkipTicked() {
@@ -267,11 +312,22 @@ function trSaveImport() {
   trImp.items.forEach(x => {
     if (x.pot === 'pendiente') doubts++;
     else if (x.touched && x.amount < 0) t.rules[merchantKey(x.desc)] = { pot: x.pot, cat: x.cat };
-    trAdd({ id: uid(), date: x.date, amount: x.amount, desc: x.desc, pot: x.pot, cat: x.cat || '', apply: trSince(x.date), src: 'extracto' });
+    const apply = !x.viejo && trSince(x.date), m = { id: uid(), date: x.date, amount: x.amount, desc: x.desc, pot: x.pot, cat: x.cat || '', apply, src: 'extracto', hoja: apply };
+    trAdd(m); sanCola(m, 1);
   });
-  const n = trImp.items.length; trImp = null;
+  const n = trImp.items.length, c = trCierre(); let extra = '';
+  if (c && (!t.hasta || c.hasta >= t.hasta)) {
+    // Extracto reciente: el total debe ser el del banco. Lo que falte o sobre va a Amazon y queda a la vista
+    const dif = r2(c.bal + trDespues(c.hasta) - trTotal());
+    if (Math.abs(dif) >= 0.01 && diffDays(c.hasta, today()) <= 5) {
+      const m = { id: uid(), date: c.hasta, amount: dif, desc: 'Cuadre con el extracto de Trade Republic', pot: 'amazon', cat: 'Otros', apply: true, src: 'extracto', hoja: true };
+      trAdd(m); sanCola(m, 1); extra = ' · cuadrado con el banco: ' + signed(dif) + ' en Amazon';
+    }
+    t.hasta = c.hasta;
+  }
+  trImp = null;
   save(); render();
-  toast(n + ' movimientos guardados' + (doubts ? ' · ' + doubts + ' sin organizar' : ''));
+  toast(n + ' movimientos guardados' + (doubts ? ' · ' + doubts + ' sin organizar' : '') + extra);
 }
 // Archivo privado con los saldos y gastos de partida.
 async function trLoadSeed(data) {
@@ -325,7 +381,7 @@ function trImportCard() {
 }
 function trBalanceCard() {
   const t = trade(), pend = r2(sum(t.movs.filter(m => m.pot === 'pendiente' && m.apply), m => m.amount));
-  const total = r2(sum(Object.keys(TR_POTS), k => (trBal(k) ? trBal(k).balance : 0)) + pend - (typeof cuOutside === 'function' ? cuOutside() : 0));
+  const total = trTotal();
   return '<section class="card wide c-save"><h3>Trade Republic <span class="count">' + money(total) + '</span></h3><div class="tr-pots">' +
     Object.entries(TR_POTS).map(([k, p]) => { const b = trBal(k); return '<button class="tr-pot" data-act="finPot" data-name="' + esc(p.pot) + '"><small>' + p.icon + ' ' + p.label + '</small><b>' + (b ? money(b.balance) : 'Poner saldo') + '</b><small>' + (b ? 'a ' + fmtShortY(b.date) : '') + '</small></button>'; }).join('') +
     (pend ? '<div class="tr-pot"><small>❓ Sin organizar</small><b>' + signed(pend) + '</b><small>ya cuenta en el total</small></div>' : '') + '</div>' +
@@ -462,7 +518,7 @@ document.addEventListener('change', e => {
     if (d.k === 'pot') { x.cat = ''; x.why = ''; render(); }
   } else if (d.trm !== undefined) { // organizando uno pendiente
     const m = trade().movs.find(x => x.id === d.trm);
-    trChange(m, d.k === 'pot' ? { pot: el.value, cat: '' } : { cat: el.value });
+    sanCola(m, -1); trChange(m, d.k === 'pot' ? { pot: el.value, cat: '' } : { cat: el.value }); sanCola(m, 1);
     if (m.pot !== 'pendiente' && m.desc && m.amount < 0) trade().rules[merchantKey(m.desc)] = { pot: m.pot, cat: m.cat };
     save(); render();
   } else if (d.trmap !== undefined) {

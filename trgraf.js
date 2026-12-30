@@ -75,7 +75,7 @@ let trgEvo = Object.keys(TR_POTS), trgSel = null;
 const trgChipsEvo = () => '<div class="lab-chips" style="margin:0 0 10px">' + Object.keys(TR_POTS).map(k => '<button type="button" class="chip-pick evo' + (trgEvo.includes(k) ? ' on' : '') + '" style="--c:' + TRG_COL[k] + '" data-act="trgEvo" data-k="' + k + '"><i></i>' + TR_POTS[k].label + '</button>').join('') + '</div>';
 function trgChart() {
   const all = trSeries(); if (all.length < 2) return '';
-  const s = all.slice(-8), W = 360, H = 260, L = 50, R = 16, T = 20, B = 26;
+  const s = all.slice(-8), ancho = window.innerWidth >= 700, W = ancho ? 720 : 360, H = ancho ? 300 : 260, L = 60, R = 16, T = 20, B = 26;
   const vals = s.flatMap(p => trgEvo.map(k => p.v[k]));
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const raw = Math.max(1, (hi - lo) / 4), mag = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 2.5, 5, 10].map(x => x * mag).find(x => x >= raw);

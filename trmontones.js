@@ -21,7 +21,7 @@ function tmSplit(x) {
   const c = al('coche'), v = al('viajes');
   if (!(c + v) || x.amount < c + v - 0.005) return null;
   const why = 'Repartido como su reparto de ' + monthLabel((x.date || '').slice(0, 7)).toLowerCase() + ': coche ' + money(c) + ', viajes ' + money(v) + ' y el resto a Amazon.';
-  const mk = (pot, amount, part) => ({ date: x.date, desc: x.desc + ' · ' + part, amount: r2(amount), pot, cat: TR_CATS[pot].includes('Aportación') ? 'Aportación' : '', why, grp: 'Aportaciones', conf: 91 });
+  const mk = (pot, amount, part) => ({ viejo: x.viejo, date: x.date, desc: x.desc + ' · ' + part, amount: r2(amount), pot, cat: TR_CATS[pot].includes('Aportación') ? 'Aportación' : '', why, grp: 'Aportaciones', conf: 91 });
   const out = [];
   if (c) out.push(mk('coche', c, 'parte coche'));
   if (v) out.push(mk('viajes', v, 'parte viajes'));
@@ -47,14 +47,24 @@ function tmClassify(x) {
 const tmPrepare0 = trPrepare;
 trPrepare = function () {
   tmPrepare0();
-  const out = [];
+  const out = [], hechos = {}, delBanco = x => x.amount > 0 && /santander|es\d{2}0049/.test(plain(x.desc || ''));
+  trSkipTicked(); // primero lo que ya sumó, para no repartirlo otra vez
   trImp.items.forEach(x => {
-    const parts = x.amount > 0 && /santander/.test(plain(x.desc || '')) ? tmSplit(x) : null;
+    if (x.pot === 'ignorar' && delBanco(x)) return out.push(Object.assign(x, { cat: '', why: 'Ya lo tenía sumado.', grp: 'Aportaciones', conf: 99, orig: 'ignorar|' }));
+    let parts = null;
+    // Lo que llega de Santander sin estar sumado: la primera vez del mes, según el reparto; el resto, a Amazon
+    if (delBanco(x) && !x.viejo) {
+      const mes = (x.date || '').slice(0, 7);
+      parts = hechos[mes] ? null : tmSplit(x);
+      if (parts) hechos[mes] = true;
+      else parts = [Object.assign(x, { pot: 'amazon', cat: 'Aportación', why: 'Llega de su Santander.', grp: 'Aportaciones', conf: 91 })];
+    }
     (parts || [Object.assign(x, tmClassify(x))]).forEach(p => out.push(Object.assign({}, p, { orig: p.pot + '|' + p.cat })));
   });
   out.sort((a, b) => TM_ORDER.indexOf(a.grp) - TM_ORDER.indexOf(b.grp) || (a.date || '').localeCompare(b.date || ''));
+  // Lo anterior ya contado queda solo como historial: ni se pregunta ni cambia saldos
+  out.forEach(x => { if (x.viejo && x.pot === 'pendiente') Object.assign(x, { pot: 'ignorar', cat: '', why: '' }); if (x.viejo) x.conf = 99; });
   trImp.items = out;
-  trSkipTicked();
 };
 
 
