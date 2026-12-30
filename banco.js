@@ -39,6 +39,11 @@
       const l = m.expenses.filter(e => plain(e.name).trim() === plain(q.name).trim() && near(e.amount, q.amount));
       l.slice(q.keep).forEach(e => out.fixes.push({ id: 'd' + e.id, ref: e, name: e.name, to: 0, del: true, why: q.why }));
     });
+    // Apuntado dos veces y el banco solo lo muestra una
+    out.only.filter(i => i.src === 'lista' && !out.fixes.some(x => x.ref === i.ref)).forEach(i => {
+      const twin = m.expenses.find(e => e !== i.ref && plain(e.name).trim() === plain(i.name).trim() && near(e.amount, i.ref.amount) && !out.only.some(o => o.ref === e));
+      if (twin) out.fixes.push({ id: 'd' + i.ref.id, ref: i.ref, name: i.name, to: 0, del: true, why: 'Está apuntado dos veces y el banco solo muestra un pago.' });
+    });
     out.fixes = out.fixes.filter(x => !(m.audSame || []).includes(x.id));
     return out;
   };
@@ -77,7 +82,28 @@
     past.push(before); if (past.length > 15) past.shift();
     menu = null; remake(); save(); render(); audWizShow(); return true;
   }
-  audWizStart = function () { past.length = 0; folds.clear(); shown = 0; menu = null; remake(); audWizShow(); };
+  // Ajusta solo lo que no admite duda: el importe exacto del banco y su parte real de lo compartido
+  let tuned = [];
+  function tune() {
+    tuned = []; const before = JSON.stringify(fin().months), m = fin().months[aud.key], kept = m.audSame || [];
+    const set = (ref, name, raw, back) => { const was = ref.amount; setAmount(ref, raw); if (back) ref.back = back.map(b => Object.assign({ id: uid() }, b)); tuned.push([name, was, ref.amount]); };
+    aud.fixes.filter(x => !x.del).forEach(x => set(x.ref, x.name, x.raw, x.back));
+    const one = (i, abs) => {
+      const x = i.ref; if (kept.includes('t' + x.id) || i.src === 'extra' || i.src === 'reparto') return;
+      const d = r2(abs - sum(x.back || [], b => b.amount)); // lo suyo, sin los Bizum
+      if (d > 0 && d !== r2(x.amount) && Math.abs(d - x.amount) <= 0.5) set(x, i.name, x.back && x.back.length ? [abs].concat(x.back.map(b => b.amount)).map(txt).join('-') : txt(d));
+    };
+    aud.matched.forEach(x => one(x.i, x.o.abs));
+    // Un gasto suelto resuelto con sus propios pagos
+    const find = id => { const e = m.expenses.find(x => x.id === id), s = m.spends.find(x => x.id === id); return e ? { src: 'lista', ref: e, name: e.name } : s ? { src: 'gasto', ref: s, name: s.note || s.cat } : null; };
+    const shared = (fin().comp || []).map(c => plain(c.item).trim());
+    aud.auto.filter(a => a.items.length === 1 && !a.duda && !/^(Compra entre|Compartido)|suyos /.test(a.txt)).forEach(a => {
+      const i = find(a.items[0]), v = r2(-sum(a.rows, r => r.amount)); if (!i || shared.includes(plain(i.name).trim())) return;
+      if (!(i.ref.back || []).length && v > 0 && v !== r2(i.ref.amount) && Math.abs(v - i.ref.amount) <= 0.5) set(i.ref, i.name, txt(v));
+    });
+    if (tuned.length) { past.push(before); remake(); save(); render(); }
+  }
+  audWizStart = function () { past.length = 0; folds.clear(); shown = 0; menu = null; remake(); tune(); audWizShow(); };
   const line = (label, sub, amt, more) => '<div class="row"><span class="label">' + esc(label) + (sub ? '<small class="sub">' + esc(sub) + '</small>' : '') + '</span><span class="meta">' + amt + '</span>' + (more || '') + '</div>';
   const mini = (act, i, label, on) => '<button type="button" class="bk-chip' + (on ? ' on' : '') + '" data-act="' + act + '" data-i="' + i + '">' + label + '</button>';
   const sect = (id, title, n, body) => '<details class="bk-g" data-bkf="' + id + '"' + (folds.has(id) ? ' open' : '') + '><summary><span>' + title + '</span><small>' + n + '</small></summary><div class="bk-in">' + body + '</div></details>';
@@ -95,6 +121,7 @@
     if (aud.missing.length) h += '<div class="bk-h">Sin apuntar</div>' + aud.missing.map((o, i) => '<div class="bk-q">' + line(short(o.desc), fmtShort(o.date), money(o.abs)) + '<div class="bk-chips">' + mini('bkEdit', i, 'Elegir gasto', true) + mini('bkSkip', i, 'No es gasto mío') + '</div></div>').join('');
     if (dudas.length) h += '<div class="bk-h">Para que lo sepa</div>' + dudas.map(a => '<div class="bk-q">' + line(a.txt, a.duda, net(a.rows)) + '<div class="bk-chips">' + mini('bkSeen', aud.auto.indexOf(a), 'Entendido', true) + '</div></div>').join('');
     h += '<div class="bk-res">';
+    if (tuned.length) h += sect('tune', 'Ajustado al céntimo', tuned.length, tuned.map(t => line(t[0], '', money(t[1]) + ' → ' + money(t[2]))).join('') + '<p class="note">Diferencia: ' + signed(r2(sum(tuned, t => t[1] - t[2]))) + '. Va a lo que le queda este mes y, el día 1, a fijos y variables del siguiente.</p>');
     if (ok.length || aud.matched.length) h += sect('ok', 'Resuelto solo', ok.length + aud.matched.length,
       ok.map(a => '<div class="bk-q">' + line(a.txt, a.rows.length > 5 ? a.rows.length + ' movimientos' : a.rows.map(r => short(r.desc) + ' ' + signed(r.amount)).join(' · '), net(a.rows)) + (a.lost ? '<p class="note warn-note">No encuentro en Alfred ' + esc(a.lost.join(', ')) + '.</p>' : '') + '<div class="bk-chips">' + mini('bkWrong', aud.auto.indexOf(a), 'No es así') + '</div></div>').join('') +
       aud.matched.map((x, i) => line(x.i.name, short(x.o.desc), money(x.o.abs), mini('bkMatched', i, 'Cambiar'))).join(''));
@@ -103,7 +130,7 @@
     if (aud.outside.length) h += sect('out', 'De otro mes', aud.outside.length, aud.outside.map(r => line(short(r.desc), fmtShort(r.date), signed(r.amount))).join(''));
     h += '</div>';
     if ((m.casa || []).length) h += line('Bizum que falta a casa', 'Puesto en compras: ' + money(casaSpent(m)), money(Math.max(0, r2(casaBudget(m) - casaSpent(m)))));
-    h += '<div class="wiz-btns">' + btn('bkEnd', '', 'Dar el mes por bueno') + (past.length ? btn('bkUndo', '', '↶ Volver al de antes', 'ghost') : '') + ((fin().comp || []).length ? btn('finComp', '', 'Gastos compartidos', 'ghost') : '') + btn('closeModal', '', 'Seguir luego', 'ghost') + '</div>';
+    h += '<div class="wiz-btns">' + btn('bkEnd', '', 'Dar el mes por bueno') + (past.length ? btn('bkUndo', '', '↶ Volver al de antes', 'ghost') : '') + btn('finComp', '', 'Gastos compartidos', 'ghost') + btn('closeModal', '', 'Seguir luego', 'ghost') + '</div>';
     box(h);
   };
   audPreview = a => { const n = a.fixes.length + a.doubts.length + a.missing.length + a.auto.filter(x => x.duda).length; return '<section class="card wide c-imp"><h3>Revisión de ' + monthLabel(a.key).toLowerCase() + '</h3><p class="note">' + (n ? 'Quedan ' + n + ' por mirar.' : 'Todo resuelto.') + '</p><select class="input" data-aud="month" aria-label="Mes de Alfred">' + finKeys().map(k => '<option value="' + k + '"' + (k === a.key ? ' selected' : '') + '>' + monthLabel(k) + '</option>').join('') + '</select><div class="btn-row" style="margin-top:12px"><button class="btn" data-act="audWiz">Seguir</button><button class="btn ghost" data-act="audCancel">Cerrar</button></div></section>'; };
@@ -124,13 +151,13 @@
     },
     bkSame(el) { const x = aud.fixes[el.dataset.i]; if (x) step(() => { const m = fin().months[aud.key]; (m.audSame = m.audSame || []).push(x.id); }); },
     bkClean() { step(() => { aud.misread.forEach(x => { x.m[x.l] = x.m[x.l].filter(s => s !== x.s); }); }); toast('Quitados'); },
-    bkUndo() { const b = past.pop(); if (!b) return; fin().months = JSON.parse(b); menu = null; remake(); save(); render(); audWizShow(); toast('Deshecho'); },
+    bkUndo() { const b = past.pop(); if (!b) return; fin().months = JSON.parse(b); menu = null; if (!past.length) tuned = []; remake(); save(); render(); audWizShow(); toast('Deshecho'); },
     bkEnd() {
       const m = fin().months[aud.key];
       if (audSol && audSol.key === aud.key && m.extra) Object.entries(audSol.parts).forEach(([n, p]) => { const i = m.extra.items.find(x => plain(x.name).trim() === plain(n).trim()); if (i) i.parts = p; });
       // Lo explicado queda anotado: si sube otra vez el mismo extracto, no vuelve a salir
       aud.auto.forEach(g => { g.rows.forEach(r => (r.amount < 0 ? mark(r) : (m.audIns = m.audIns || []).push(rowKey(r)))); (m.audIds = m.audIds || []).push(...g.items); });
-      aud.matched.forEach(x => mark(x.o, x.i.ref.id));
+      aud.matched.forEach(x => { mark(x.o, x.i.ref.id); if (x.i.src === 'lista') repLearn(x.o.desc, x.i.name); });
       audDone(aud.key); aud = null; audSol = null; past.length = 0; closeModal(); save(); render(); toast('Mes dado por bueno');
     }
   });
@@ -336,6 +363,7 @@
       }
     }
     linked.forEach(k => ids.push(k.ref.id));
+    if (linked.length === 1 && linked[0].pre !== 'a') repLearn(o.desc, linked[0].name);
     (m.audRows = m.audRows || []).push(rowKey({ date: o.date, amount: o.abs, desc: o.desc }));
     // Los ingresos usados como Bizum no se vuelven a ofrecer
     const bz = new Set([].concat(...plan.filter(x => x.mine).map(x => x.p.ins)).map(n => aud.rows[n]));

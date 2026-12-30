@@ -21,7 +21,7 @@ function repSubset(list, target, tol, max, first, unique) {
   }
   return null;
 }
-const repShop = r => plain(r.desc).replace(/^(compra bizum|compra internet en|compra|pago movil en|bizum a favor de|bizum de)\s+/, '').split(/[\s,*.]+/).slice(0, 2).join(' ');
+const repShop = r => plain(r.desc).replace(/^(compra bizum|compra internet en|compra|pago movil en|bizum a favor de|bizum de)\s+/, '').split(/[\s,*.]+/).filter(w => !/\d/.test(w)).slice(0, 2).join(' ');
 
 /* Gastos compartidos fijos. fin().comp = [{ item: 'Claude', bank: 'claude', n: 3, who: [['Nombre', 1]] }]
    El precio sale del banco cada mes; cada persona paga las partes que tenga. */
@@ -61,6 +61,12 @@ ACTIONS.finComp = () => openModal('Gastos compartidos', '<p class="note">Una lí
   if (aud) setTimeout(() => ACTIONS.audWiz ? audWizStart() : 0, 50);
 });
 
+// Aprende: esta tienda o persona fue este gasto. Si un día es otra cosa, deja de darlo por seguro.
+function repLearn(desc, name) {
+  const f = fin(), k = merchantKey(desc), n = plain(name || '').trim(); if (!k || !n) return;
+  f.aprende = f.aprende || {}; const l = f.aprende[k] = f.aprende[k] || [];
+  if (!l.includes(n)) { l.push(n); if (l.length > 3) l.shift(); }
+}
 function repasoSolve(rows, key) {
   const m = fin().months[key], done = new Set(), ids = new Set(m.audIds || []), auto = [];
   const items = [];
@@ -124,6 +130,19 @@ function repasoSolve(rows, key) {
     const mine = free().filter(i => i.pre !== 'a' && Math.abs(i.amt - each) < 0.06).slice(0, 1);
     take([o].concat(grp), 'Compra entre ' + Math.round(k) + ': ' + grp.length + ' Bizum recibidos', mine);
   });
+  // Lo que aprendió de otros meses: esta tienda o persona es siempre este gasto
+  const know = fin().aprende || {};
+  left(r => r.amount < 0 && inside(r)).forEach(o => {
+    const n = know[merchantKey(o.desc)]; if (!n || n.length !== 1) return;
+    const i = free().filter(x => x.pre !== 'a' && plain(x.name).trim() === n[0] && Math.abs(x.amt + o.amount) <= Math.max(0.11, x.amt * 0.05)).sort((a, b) => Math.abs(a.amt + o.amount) - Math.abs(b.amt + o.amount))[0];
+    if (i) take([o], i.name, [i]);
+  });
+  // «10 míos»: el concepto dice cuánto era suyo
+  left(r => r.amount < 0 && inside(r)).forEach(o => {
+    const x = plain(o.desc).match(/(\d+(?:[.,]\d+)?) ?(?:€|euros?)? mios?\b/), v = x && parseNum(x[1]); if (!v || v >= -o.amount) return;
+    const i = free().find(y => y.pre !== 'a' && Math.abs(y.amt - v) < 0.06 && (y.week == null || (o.date >= m.weeks[y.week] && o.date <= addDays(m.weeks[y.week], 13))));
+    if (i) take([o], i.name + ': suyos ' + money(v) + ' de ' + money(-o.amount), [i]);
+  });
   // Regalos por cachos: un pago puede ser uno o varios trozos, con o sin el Bizum de quien puso su parte
   const pieces = []; (m.extra ? m.extra.items : []).forEach(i => (i.parts || []).forEach((p, n) => pieces.push({ amt: p[2] || p[1], name: p[0], of: { ref: i, name: i.name }, used: (m.audPz || []).includes(i.id + '#' + n) })));
   // Primero lo más seguro (un trozo exacto), después con Bizum y al final sumas de varios trozos
@@ -152,12 +171,14 @@ function repasoSolve(rows, key) {
     const w = plain(i.name).split(/[^a-z0-9]+/).filter(x => x.length >= 5), hit = r => plain(r.desc).split(/[^a-z0-9]+/).some(t => w.some(x => t.startsWith(x)));
     const rs = left(r => inside(r) && r.amount < 0 && hit(r)); if (!w.length || !rs.length) return;
     const got = left(r => inside(r) && r.amount > 0 && hit(r));
+    // Quien no escribió el concepto, pero pagó lo mismo que otro que sí lo escribió
+    if (got.length > 1) left(r => inside(r) && r.amount > 0 && /bizum/i.test(r.desc) && !isBack(r) && !got.includes(r) && got.some(g => g.amount === r.amount)).forEach(r => { if (-sum(rs, x => x.amount) - sum(got, x => x.amount) - r.amount > -0.5) got.push(r); });
     take(rs.concat(got), Math.abs(-sum(rs, r => r.amount) - i.amt) < 0.11 ? i.name : i.name + ': en Alfred está su parte, ' + money(i.amt), [i]);
   });
   // 6. Dos o tres pagos a la misma tienda que juntos son un gasto apuntado
   const shops = {}; left(r => r.amount < 0 && inside(r)).forEach(r => { (shops[repShop(r)] = shops[repShop(r)] || []).push(r); });
-  Object.values(shops).filter(l => l.length > 1 && l.length < 9).forEach(l => free().filter(i => i.pre !== 'a' && i.pre !== 's').forEach(i => {
-    const h = repSubset(l.filter(r => !done.has(r)).map(r => ({ amt: -r.amount, r })), i.amt, 0.05, 3);
+  Object.values(shops).filter(l => l.length > 1 && l.length < 16).forEach(l => free().filter(i => i.pre === 'e').forEach(i => {
+    const h = repSubset(l.filter(r => !done.has(r)).map(r => ({ amt: -r.amount, r })), i.amt, 0.05, l.length < 9 ? 3 : 2);
     if (h && h.length > 1) take(h.map(x => x.r), i.name, [i]);
   }));
   // Un pago menos un ingreso que habla de lo mismo («dinero para el jersey»)
@@ -174,6 +195,47 @@ function repasoSolve(rows, key) {
       if (h) take(l, 'Pagos pequeños de la semana ' + (w + 1), h);
     });
   });
+  // 8. Un viaje o un sitio: los pagos que lo nombran suman ese gasto, solo o con algo de la semana
+  free().filter(i => i.pre === 'e').forEach(i => {
+    const l = left(r => r.amount < 0 && inside(r) && audOverlap(r.desc, i.name)); if (l.length < 2) return;
+    const tot = r2(-sum(l, r => r.amount)); if (Math.abs(tot - i.amt) < 0.06) return take(l, i.name, [i]);
+    const more = tot > i.amt && repSubset(free().filter(x => x.pre === 's' && l.some(r => r.date >= m.weeks[x.week] && r.date <= addDays(m.weeks[x.week], 6))), r2(tot - i.amt), 0.03, 3);
+    if (more) take(l, i.name + ' y ' + more.map(x => x.name).join(', '), [i].concat(more));
+  });
+  // 9. A medias: le devolvieron justo la mitad o un tercio. Y varios pagos que juntos son un apunte de la semana
+  const exact = r => free().some(i => Math.abs(i.amt + r.amount) < 0.11);
+  const packs = left(r => r.amount < -5 && inside(r) && isShop(r) && !exact(r)).map(o => {
+    const b = left(r => r.amount > 0 && /bizum/i.test(r.desc) && !isBack(r) && diffDays(o.date, r.date) >= 0 && diffDays(o.date, r.date) <= 5 && [2, 3].some(n => Math.abs(r.amount + o.amount / n) < 0.011))[0];
+    return { rows: b ? [o, b] : [o], amt: r2(-o.amount - (b ? b.amount : 0)), date: o.date, half: !!b };
+  });
+  free().filter(i => i.pre === 's').forEach(i => {
+    const a = m.weeks[i.week], z = addDays(a, 6), l = packs.filter(p => p.date >= a && p.date <= z && !p.rows.some(r => done.has(r)));
+    const h = repSubset(l, i.amt, 0.03, 3); if (!h || (h.length === 1 && !h[0].half)) return;
+    take([].concat(...h.map(p => p.rows)), i.name + (h.some(p => p.half) ? ', menos lo que le pagaron' : ''), [i]);
+  });
+  // 10. El concepto nombra el regalo
+  const gifts = () => free().filter(i => i.pre === 'x' && !extraPot(i.ref) && /regal/i.test(i.name + ' ' + (destOf(i.ref) || '')));
+  // 11. Los regalos juntos: compras sin dueño menos los Bizum sin dueño
+  if (gifts().length > 1) {
+    const g = gifts(), a0 = addDays(per.from, -10), inG = r => r.date >= a0 && r.date <= per.to; // los regalos se compran unos días antes
+    const named = r => g.some(i => audOverlap(r.desc.replace(/^.*concepto:?/i, ''), i.name));
+    const buys = left(r => r.amount < -7 && inG(r) && ((isShop(r) && !/mercadona|\baldi\b|lidl|carrefour|\bdia\b|ahorramas|alcampo|eroski|consum\b|supermerc|alimentacion|gasolin|repsol|cepsa|ballenoil|restaur|burger|donald|parking/.test(plain(r.desc))) || named(r)) && !free().some(i => i.pre !== 'x' && Math.abs(i.amt + r.amount) < 0.11));
+    const pays = left(r => r.amount > 7 && /bizum/i.test(r.desc) && !isBack(r) && inG(r));
+    const all = buys.concat(pays), full = -sum(all, r => r.amount);
+    // Se busca dejando fuera lo mínimo; las compras grandes y lo que nombra un regalo siempre cuentan
+    let best = null;
+    [null].concat(g.length > 2 ? g : []).forEach(skip => { // puede faltar un regalo: en efectivo o en otra cuenta
+    const goal = r2(sum(g, i => i.amt) - (skip ? skip.amt : 0));
+    const loose = all.filter(r => !named(r) && Math.abs(r.amount) < goal * 0.12);
+    const tryOut = (from, out, acc) => {
+      const d = Math.abs(acc - goal), s = d + (out.length + (skip ? 1 : 0)) * goal * 0.004;
+      if (d <= Math.max(1, goal * 0.006) && (!best || s < best.s)) best = { s, d, goal, skip, out: out.slice() };
+      if (out.length < 4) for (let i = from; i < loose.length; i++) { out.push(loose[i]); tryOut(i + 1, out, acc + loose[i].amount); out.pop(); }
+    };
+    tryOut(0, [], full);
+    });
+    if (best && buys.length > 1) take(all.filter(r => !best.out.includes(r)), 'Regalos: compras menos Bizum. Tiene apuntados ' + money(best.goal) + (best.skip ? '; no veo «' + best.skip.name + '»' : ''), g.filter(i => i !== best.skip));
+  }
   return { auto, done, ids: [...ids] };
 }
 
@@ -181,9 +243,9 @@ function repasoSolve(rows, key) {
 const partsText = i => (i.parts || []).map(p => p[0] + ' ' + amtText(p[1])).join('\n');
 ACTIONS.finParts = el => {
   const it = fin().months[el.dataset.key].extra.items.find(x => x.id === el.dataset.id); if (!it) return;
-  openModal('Cachos de «' + it.name + '»', '<p class="note">Una línea por cosa: el nombre y, al final, lo que paga usted. El total se suma solo.</p><textarea class="input" name="cachos" rows="7" placeholder="Camisa 12,50">' + esc(partsText(it)) + '</textarea>', fd => {
+  openModal('Cachos de «' + it.name + '»', '<p class="note">Una línea por cosa: el nombre y, al final, lo que paga usted. Si es a medias, escriba 35,95/3. El total se suma solo.</p><textarea class="input" name="cachos" rows="7" placeholder="Camisa 12,50">' + esc(partsText(it)) + '</textarea>', fd => {
     const out = [], bad = [];
-    String(fd.get('cachos')).split('\n').map(x => x.trim()).filter(Boolean).forEach(l => { const x = l.match(/^(.*\S)\s+([\d.,+\-*\/()]+)\s*€?$/), v = x ? evalAmt(x[2]) : NaN; if (v > 0) { const old = (it.parts || []).find(p => p[0] === x[1]); out.push([x[1], v].concat(old && old[2] ? [old[2]] : [])); } else bad.push(l); });
+    String(fd.get('cachos')).split('\n').map(x => x.trim()).filter(Boolean).forEach(l => { const x = l.match(/^(.*\S)\s+([\d.,+\-*\/()]+)\s*€?$/), v = x ? evalAmt(x[2]) : NaN; if (v > 0) { const old = (it.parts || []).find(p => p[0] === x[1]); const div = x[2].match(/^([\d.,]+)\/\d+$/); out.push([x[1], v].concat(div ? [parseNum(div[1])] : old && old[2] ? [old[2]] : [])); } else bad.push(l); });
     if (bad.length) { toast('Falta el importe en «' + bad[0] + '»'); return false; }
     it.parts = out; const t = r2(sum(out, p => p[1]));
     if (out.length && Math.abs(t - it.amount) > 0.05) setAmount(it, amtText(t));
