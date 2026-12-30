@@ -93,6 +93,7 @@
       '<div class="row ct-rest"><span class="label"><b><i style="--c:var(--din)"></i>Queda disponible</b></span><span class="meta ' + (t.rest < 0 ? 'neg' : '') + '"><b>' + money(t.rest) + '</b></span></div>' +
       (week ? '<p class="note">Esta semana quedan <b class="' + (week.left < 0 ? 'neg' : 'pos') + '">' + money(week.left) + '</b></p>' : '') +
       casaRows(m) +
+      repCuando(key) +
       '<div class="btn-row"><label class="btn ghost" style="cursor:pointer">🧾 Revisar con el banco<input type="file" class="aud-file" accept=".json,application/json,.pdf,.csv,.xlsx,text/csv,application/pdf" hidden></label><button class="btn" data-act="finSec" data-s="sal">Abrir salario y gastos ›</button><button class="btn ghost" data-act="santInfo" data-key="' + key + '">Ver desglose Santander</button></div></section>';
   }
   function loanDetail() {

@@ -728,9 +728,21 @@ const mesBanco = key => finKeys().filter(k => k + '-01' <= today()).pop() || key
 const sanMovs = key => ((S.trade || {}).movs || []).filter(x => x.san && x.date && x.date.slice(0, 7) <= key);
 // Movimientos del final del extracto que son de la primera semana del mes siguiente y nadie ha apuntado todavía
 function bankLate(key, onlyOut) {
-  const l = fin().months[key].bankLate || [], n = fin().months[addMonths(key + '-01', 1).slice(0, 7)]; if (!l.length) return [];
-  const noted = n ? n.spends.concat(n.expenses).map(x => r2(x.amount + sum(x.back || [], b => b.amount))) : [];
-  return l.filter(x => { if (x.a > 0) return !onlyOut; const j = noted.findIndex(v => Math.abs(v + x.a) < 0.06); if (j < 0) return true; noted.splice(j, 1); return false; });
+  const l = fin().months[key].bankLate || [], nk = addMonths(key + '-01', 1).slice(0, 7), n = fin().months[nk]; if (!l.length) return [];
+  const noted = n ? n.spends.concat(n.expenses.filter(e => today() >= nk + '-01' || (e.date && e.date <= today()))).map(x => r2(x.amount + sum(x.back || [], b => b.amount))) : [];
+  // Desde el día 1, el préstamo y la mentoría del mes nuevo ya se restan solos. Y las transferencias, al marcarlas
+  const fixed = [], sent = [];
+  if (n && today() >= nk + '-01') n.alloc.forEach(a => {
+    if (/^pr[ée]stamo/i.test((a.name || '').trim())) fixed.push(a.amount);
+    else if (!isWeekly(a)) { if (a.amount - xferAmt(nk, a) > 1) fixed.push(r2(a.amount - xferAmt(nk, a))); if (a.done) sent.push({ amt: xferAmt(nk, a), used: false }); }
+  });
+  return l.filter(x => {
+    if (x.a > 0) return !onlyOut;
+    let j = noted.findIndex(v => Math.abs(v + x.a) < 0.06); if (j >= 0) { noted.splice(j, 1); return false; }
+    j = fixed.findIndex(v => Math.abs(v + x.a) <= Math.max(1, v * 0.01)); if (j >= 0) { fixed.splice(j, 1); return false; }
+    const h = sent.length && typeof repSubset === 'function' && repSubset(sent.filter(s => !s.used), -x.a, 0.5, 6, true); if (h) { h.forEach(s => { s.used = true; }); return false; }
+    return true;
+  });
 }
 // Lo que debería haber hoy: antes del día 1, también cuenta lo ya gastado del mes nuevo
 function santanderHoy(key) {

@@ -27,13 +27,17 @@
     const m = fin().months[key], ant = fin().months[addMonths(key + '-01', -1).slice(0, 7)] || {}; // lo explicado en el mes anterior tampoco vuelve a salir
     const seen = (m.audRows || []).concat(ant.audRows || []).map(oldKey), usedIn = (m.audIns || []).concat(ant.audIns || []).map(oldKey);
     const keep = rows.filter(r => { const l = r.amount > 0 ? usedIn : seen, i = l.findIndex(k => sameKey(k, rowKey(r))); if (i < 0) return true; l.splice(i, 1); return false; });
+    const mes = repMes(rows, key), sig = keep.filter(r => mes.sig.has(r));
+    sig.forEach(r => keep.splice(keep.indexOf(r), 1));
     const solved = repasoSolve(keep, key), ids = solved.ids;
     const sp = m.spends, ex = m.expenses, xt = m.extra, al = m.alloc, free = x => !ids.includes(x.id);
     m.spends = sp.filter(free); m.expenses = ex.filter(free); m.alloc = al.filter(free);
     if (xt) m.extra = Object.assign({}, xt, { items: xt.items.filter(free) });
     let out;
     try { out = build(keep.filter(r => !solved.done.has(r)), key, file); } finally { m.spends = sp; m.expenses = ex; m.alloc = al; m.extra = xt; }
-    out.rows = rows; out.handled = rows.length - keep.length; out.auto = solved.auto; out.spent = solved.done;
+    out.mes = mes; out.sig = mes.sig; out.outside = sig.concat(out.outside);
+    if (mes.pay && mes.pay.date < out.per.from) { out.outside = out.outside.filter(r => r !== mes.pay); out.inOk.push({ r: mes.pay, name: 'Sueldo' }); }
+    out.rows = rows; out.handled = rows.length - keep.length - sig.length; out.auto = solved.auto; out.spent = solved.done;
     out.misread = misread(rows, out.auto);
     out.fixes = repShared(rows, key).fixes;
     ((audSol && audSol.key === key && audSol.quitar) || []).forEach(q => {
@@ -85,9 +89,9 @@
      «exp» es lo que Alfred cree que hay el día del extracto, con lo que el banco ya demuestra que salió. */
   function saldo() {
     const c = aud.check, key = aud.key, m = fin().months[key]; if (!c || c.bal == null || !c.date) return null;
-    const next = addMonths(key + '-01', 1), end = addDays(next, -1), cut = c.date < end ? c.date : end;
+    const next = addMonths(key + '-01', 1), end = addDays(next, -1), last = end > aud.per.to ? end : aud.per.to, cut = c.date < last ? c.date : last;
     const bank = r2(c.bal - sum(aud.rows.filter(r => r.date > cut && !aud.spent.has(r)), r => r.amount));
-    const late = aud.outside.filter(r => r.date > aud.per.to && r.date <= cut);
+    const late = aud.outside.filter(r => (r.date > aud.per.to || aud.sig.has(r)) && r.date <= cut);
     const seen = new Set((m.audIds || []).concat(...aud.auto.map(a => a.items), aud.matched.map(x => x.i.ref.id)));
     const tick = sinHacer(key).filter(x => seen.has(x.id));
     const old = [m.bankAdj, m.bankLate]; delete m.bankAdj; delete m.bankLate;
@@ -104,7 +108,7 @@
     const s = saldo(); if (!s) return '<div class="bk-h">Saldo del banco</div><p class="note">Este repaso no tiene el saldo. Suba otra vez el extracto y lo cuadro.</p>';
     const why = [];
     if (s.open) why.push('Antes de este mes ya había ' + money(s.open) + (s.big.length ? ', con ' + s.big.map(r => money(r.amount) + ' de «' + short(r.desc).slice(0, 70) + '» (' + fmtShort(r.date) + ')').join(' y ') : '') + '.');
-    if (s.late.length) why.push(s.late.length + (s.late.length === 1 ? ' movimiento es' : ' movimientos son') + ' de la semana siguiente: ' + signed(s.lateSum) + '.');
+    if (s.late.length) why.push(s.late.length + (s.late.length === 1 ? ' movimiento es' : ' movimientos son') + ' ya del mes siguiente: ' + signed(s.lateSum) + '.');
     if (s.tick.length) why.push('Marco como hechas: ' + s.tick.map(x => x.name).join(', ') + '.');
     if (s.open != null) why.push('Sin explicar: ' + signed(r2(s.adj - s.open)) + '.');
     return '<div class="bk-h">Saldo del banco</div><div class="bk-q">' + line('Pone el banco', fmtShort(s.cut), money(s.bank)) + line('Salía en Alfred', '', money(s.exp)) + line('Lo ajusto', 'Al dar el mes por bueno', signed(r2(s.bank - s.exp))) + '<p class="note">' + esc(why.join(' ')) + '</p></div>';
@@ -184,6 +188,8 @@
     let h = ring() + '<h2>' + (todo ? (todo === 1 ? 'Queda 1 cosa' : 'Quedan ' + todo + ' cosas') : 'Todo resuelto') + '</h2>';
     if (c && c.can) h += '<p class="note">' + (c.ok === c.can ? 'He leído bien el extracto: cada línea cuadra con el saldo del banco.' : '<span class="neg">Ojo: ' + (c.can - c.ok) + ' líneas del extracto no cuadran con el saldo.</span>') + '</p>';
     if (tuned.length) { const k = tuned.filter(t => t[3]).length, c2 = tuned.length - k; h += '<p class="note">' + [c2 ? 'He corregido ' + c2 + (c2 === 1 ? ' importe' : ' importes') : '', k ? (c2 ? 'he' : 'He') + ' quitado ' + k + (k === 1 ? ' apunte repetido' : ' apuntes repetidos') : ''].filter(Boolean).join(' y ') + '. Lo tiene en «Corregido solo».</p>'; }
+    const top = aud.rows.map(r => r.date).sort().pop();
+    if (top < aud.per.to) h += '<div class="bk-aviso"><b>A este extracto le faltan días</b><span>La última semana de ' + monthLabel(aud.key).toLowerCase() + ' acaba el domingo ' + fmtShort(aud.per.to) + ' y el extracto llega al ' + fmtShort(top) + '. Puede seguir ahora, pero súbalo otra vez ese domingo por la noche o el lunes. Lo ya resuelto no se repite.</span></div>';
     h += saldoHtml();
     if (aud.misread.length) h += '<div class="bk-aviso"><b>Hay ' + aud.misread.length + ' apuntes que sobran</b><span>Los creó el repaso al leer mal el extracto. Suman ' + money(sum(aud.misread, x => x.s.amount)) + '.</span>' + aud.misread.map(x => '<small>' + esc(short(String(x.s.note || x.s.desc).replace(/^.*Fecha valor: \S+ · /, ''))) + ' · ' + money(x.s.amount) + '</small>').join('') + btn('bkClean', '', 'Quitarlos') + '</div>';
     if (aud.fixes.length) h += '<div class="bk-h">Le propongo corregir</div>' + aud.fixes.map((x, i) => '<div class="bk-q">' + line(x.name, x.why, x.del ? 'Quitar ' + money(x.ref.amount) : money(x.ref.amount) + ' → ' + money(x.to)) + '<div class="bk-chips">' + mini('bkFix', i, x.del ? 'Quitar' : 'Corregir', true) + mini('bkSame', i, 'Dejarlo igual') + '</div></div>').join('');
@@ -197,7 +203,7 @@
       aud.matched.map((x, i) => line(x.i.name, short(x.o.desc), money(x.o.abs), mini('bkMatched', i, 'Cambiar'))).join(''));
     if (only.length) h += sect('only', 'En Alfred y no en el banco', only.length, only.map((i, n) => line(i.name, audName(i), money(i.amount), mini('bkOther', n, 'En efectivo'))).join(''));
     if (aud.inNew.length) h += sect('in', 'Ingresos sin usar', '+' + money(sum(aud.inNew, r => r.amount)), aud.inNew.map(r => line(short(r.desc), fmtShort(r.date), '+' + money(r.amount))).join(''));
-    if (aud.outside.length) h += sect('out', 'De otro mes', aud.outside.length, aud.outside.map(r => line(short(r.desc), fmtShort(r.date), signed(r.amount))).join(''));
+    if (aud.outside.length) h += sect('out', 'De otro mes', aud.outside.length, aud.outside.map(r => line(short(r.desc), fmtShort(r.date) + (r === aud.mes.next ? ' · sueldo del mes siguiente' : aud.sig.has(r) ? ' · del sueldo nuevo' : ''), signed(r.amount))).join(''));
     h += '</div>';
     if ((m.casa || []).length) h += line('Bizum que falta a casa', 'Puesto en compras: ' + money(casaSpent(m)), money(Math.max(0, r2(casaBudget(m) - casaSpent(m)))));
     h += '<div class="wiz-btns">' + btn('bkEnd', '', 'Dar el mes por bueno') + (past.length ? btn('bkUndo', '', '↶ Volver al de antes', 'ghost') : '') + btn('finComp', '', 'Gastos compartidos', 'ghost') + btn('repLuego', '', 'Seguir luego', 'ghost') + '</div>';

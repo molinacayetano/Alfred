@@ -84,6 +84,34 @@ function repLearn(desc, name) {
   f.aprende = f.aprende || {}; const l = f.aprende[k] = f.aprende[k] || [];
   if (!l.includes(n)) { l.push(n); if (l.length > 3) l.shift(); }
 }
+/* 30-12-2026: el extracto va de cobro a cobro, y no coincide con las semanas del mes.
+   Lo semanal es de su semana. Lo fijo o variable pagado después de cobrar es del sueldo nuevo, aunque la semana sea del mes viejo.
+   pay: el cobro de este mes · next: el cobro siguiente · sig: filas que son del mes siguiente */
+function repMes(rows, key) {
+  const f = fin(), m = f.months[key], per = audPeriod(key), n = f.months[addMonths(key + '-01', 1).slice(0, 7)], sig = new Set();
+  const isExtra = r => m.extra && m.extra.income > 0 && Math.abs(r.amount - m.extra.income) <= m.extra.income * 0.01;
+  const like = (r, t) => m.salary > 0 && r.amount > 0 && !isExtra(r) && Math.abs(r.amount - m.salary) <= m.salary * t;
+  const pay = rows.filter(r => like(r, 0.01) && r.date >= addDays(per.from, -12) && r.date <= addDays(per.from, 12)).sort((a, b) => a.date.localeCompare(b.date))[0] || null;
+  const who = r => plain(r.desc).replace(/,? ?concepto.*$/, '').trim();
+  const next = rows.filter(r => r !== pay && r.date >= addDays(per.to, -10) && (like(r, 0.01) || (pay && like(r, 0.3) && who(r) === who(pay))) && (!pay || diffDays(pay.date, r.date) >= 20)).sort((a, b) => a.date.localeCompare(b.date))[0] || null;
+  if (next) {
+    sig.add(next);
+    const later = n ? n.expenses.slice() : [], know = f.aprende || {};
+    rows.filter(r => r.amount < 0 && r.date >= next.date && r.date <= per.to).forEach(r => {
+      const j = later.findIndex(e => Math.abs(repGross(e) + r.amount) < 0.11 || (audOverlap(r.desc, e.name) && Math.abs(repGross(e) + r.amount) <= Math.max(2.5, e.amount * 0.1)));
+      if (j >= 0) { later.splice(j, 1); sig.add(r); return; }
+      // Se repite cada mes (préstamo, cuotas, suscripciones): ya salió una vez con el sueldo anterior
+      const again = Math.abs(r.amount) > 5 && rows.some(o => o.amount < 0 && diffDays(o.date, r.date) >= 20 && diffDays(o.date, r.date) <= 40 && merchantKey(o.desc) === merchantKey(r.desc) && Math.abs(o.amount - r.amount) <= Math.abs(r.amount) * 0.05);
+      // Un traspaso a sus ahorros después de cobrar sale del sueldo nuevo
+      const own = /^transferencia/i.test(r.desc) && m.alloc.some(a => !isWeekly(a) && !noTransfer(a) && plain(a.name).split(/[^a-z0-9]+/).some(x => x.length > 3 && plain(r.desc).replace(/\bamz\b/, 'amazon').includes(x))) && !/paga extra/i.test(r.desc);
+      if (again || own) { sig.add(r); return; }
+      // Sin el mes nuevo apuntado: es de los fijos si se llama igual o si ya aprendió que esa tienda es un fijo
+      const k = know[merchantKey(r.desc)] || [], fuel = /gasolin|repsol|cepsa|moeve|ballenoil|petroprix|plenoil|galp|shell|\bbp\b|estacion de servicio/.test(plain(r.desc));
+      if (m.expenses.some(e => e.kind === 'fijo' && (audOverlap(r.desc, e.name) || (fuel && /gasolin|combustible|gasoil/.test(plain(e.name))) || (k.length === 1 && plain(e.name).trim() === k[0])))) sig.add(r);
+    });
+  }
+  return { pay, next, sig };
+}
 // Con los importes sueltos y sin ellos: se queda con el camino que deja menos cosas sin explicar
 function repasoSolve(rows, key) {
   const a = repasoTry(rows, key, true), b = repasoTry(rows, key, false);
@@ -101,6 +129,8 @@ function repasoTry(rows, key, loose) {
   const no = (m.audNo || []).slice(), isNo = r => no.includes(r.date + '|' + r2(r.amount) + '|' + r.desc);
   const take = (rs, txt, its, duda) => { if (rs.some(isNo)) return; rs.forEach(r => done.add(r)); (its || []).forEach(i => ids.add(i.ref.id)); auto.push({ rows: rs, txt, duda: duda || '', items: (its || []).map(i => i.ref.id) }); };
   const per = audPeriod(key), inside = r => r.date >= per.from && r.date <= per.to;
+  // Mismo importe y, si es un gasto de la semana, también su semana
+  const same = (i, r, tol) => Math.abs(i.amt + r.amount) < tol && (i.week == null || (r.date >= m.weeks[i.week] && r.date <= addDays(m.weeks[i.week], 9)));
 
   // 0. Lo que ya viene resuelto
   if (audSol && audSol.key === key) audSol.sol.forEach(s => {
@@ -116,6 +146,14 @@ function repasoTry(rows, key, loose) {
     });
     take(rs, s.t, its, s.duda);
     if (lost.length && done.has(rs[0])) auto[auto.length - 1].lost = lost;
+  });
+
+  // Cobró antes de la primera semana: lo fijo, lo variable y los traspasos de esos días ya son de este mes
+  const pay0 = repMes(rows, key).pay;
+  if (pay0 && pay0.date < per.from) left(r => r.amount < 0 && r.date >= pay0.date && r.date < per.from).forEach(o => {
+    const n = (fin().aprende || {})[merchantKey(o.desc)] || [];
+    const l = free().filter(i => i.pre !== 's' && (Math.abs(i.amt + o.amount) < 0.11 || ((audOverlap(o.desc, i.name) || (n.length === 1 && plain(i.name).trim() === n[0])) && Math.abs(i.amt + o.amount) <= Math.max(2.5, i.amt * 0.1)))).sort((a, b) => Math.abs(a.amt + o.amount) - Math.abs(b.amt + o.amount));
+    if (l.length) take([o], l[0].name + ' (ya había cobrado)', [l[0]]);
   });
 
   // Compartidos de todos los meses
@@ -171,7 +209,7 @@ function repasoTry(rows, key, loose) {
     pieces.push({ amt: p[2] || p[1], net: p[1], less: p[3] || [], id: i.id + '#' + n, name: p[0], week: i.week, of: { ref: i, name: i.name || i.note || i.cat || 'Gasto' }, used: (m.audPz || []).includes(i.id + '#' + n) })));
   // Primero lo más seguro (un trozo exacto), después con Bizum y al final sumas de varios trozos
   const isShop = r => /^(compra|pago)/i.test(r.desc);
-  const plainPay = r => r.amount < -7 && inside(r) && !moved(r) && !free().some(i => Math.abs(i.amt + r.amount) < 0.021);
+  const plainPay = r => r.amount < -7 && inside(r) && !moved(r) && !free().some(i => same(i, r, 0.021));
   const give = (rs, h, more) => {
     if (rs.some(isNo)) return;
     // Los Bizum que ya restó en la suma («91,39-30-30»)
@@ -249,7 +287,7 @@ function repasoTry(rows, key, loose) {
   let other = null;
   if (casa) left(r => r.amount < 0 && /bizum|transfer/i.test(r.desc) && r.date >= per.from && r.date <= addDays(per.to, 10)).some(b => {
     const x = plain(b.desc).match(/concepto:?.*?\b(?:menos|descontando|quitando|sin contar)\b(.*)$/); if (!x) return false;
-    const t = left(r => r.amount < 0 && isShop(r) && r.date <= b.date && diffDays(r.date, b.date) <= 14 && audOverlap(r.desc, x[1]) && !free().some(i => i.pre !== 'a' && Math.abs(i.amt + r.amount) < 0.11)).sort((p, q) => q.date.localeCompare(p.date))[0];
+    const t = left(r => r.amount < 0 && isShop(r) && r.date <= b.date && diffDays(r.date, b.date) <= 14 && audOverlap(r.desc, x[1]) && !free().some(i => i.pre !== 'a' && same(i, r, 0.11))).sort((p, q) => q.date.localeCompare(p.date))[0];
     if (!t) return false;
     // Lo de casa es lo que falta hasta la ayuda del mes; el resto del ticket era para otra cosa
     const home = r2(casa.amt + b.amount), rest = r2(-t.amount - home), mixed = home > 0 && rest > 0.5;
@@ -265,7 +303,7 @@ function repasoTry(rows, key, loose) {
     if (more) take(l, i.name + ' y ' + more.map(x => x.name).join(', '), [i].concat(more));
   });
   // 9. A medias: le devolvieron justo la mitad o un tercio. Y varios pagos que juntos son un apunte de la semana
-  const exact = r => free().some(i => Math.abs(i.amt + r.amount) < 0.11);
+  const exact = r => free().some(i => same(i, r, 0.11));
   const packs = left(r => r.amount < -5 && inside(r) && isShop(r) && !exact(r)).map(o => {
     const b = left(r => r.amount > 0 && /bizum/i.test(r.desc) && !isBack(r) && diffDays(o.date, r.date) >= 0 && diffDays(o.date, r.date) <= 5 && [2, 3].some(n => Math.abs(r.amount + o.amount / n) < 0.011))[0];
     return { rows: b ? [o, b] : [o], amt: r2(-o.amount - (b ? b.amount : 0)), date: o.date, half: !!b };
@@ -283,7 +321,7 @@ function repasoTry(rows, key, loose) {
   if (gifts().length > 1) {
     const g = gifts(), a0 = addDays(per.from, -10), inG = r => r.date >= a0 && r.date <= per.to; // los regalos se compran unos días antes
     const named = r => g.some(i => audOverlap(r.desc.replace(/^.*concepto:?/i, ''), i.name));
-    const buys = left(r => r.amount < -7 && inG(r) && ((isShop(r) && !/mercadona|\baldi\b|lidl|carrefour|\bdia\b|ahorramas|alcampo|eroski|consum\b|supermerc|alimentacion|gasolin|repsol|cepsa|ballenoil|restaur|burger|donald|parking/.test(plain(r.desc))) || named(r)) && !free().some(i => i.pre !== 'x' && Math.abs(i.amt + r.amount) < 0.11));
+    const buys = left(r => r.amount < -7 && inG(r) && ((isShop(r) && !/mercadona|\baldi\b|lidl|carrefour|\bdia\b|ahorramas|alcampo|eroski|consum\b|supermerc|alimentacion|gasolin|repsol|cepsa|ballenoil|restaur|burger|donald|parking/.test(plain(r.desc))) || named(r)) && !free().some(i => i.pre !== 'x' && same(i, r, 0.11)));
     const pays = left(r => r.amount > 7 && /bizum/i.test(r.desc) && !isBack(r) && inG(r));
     const all = buys.concat(pays), full = -sum(all, r => r.amount);
     // Se busca dejando fuera lo mínimo; las compras grandes y lo que nombra un regalo siempre cuentan
@@ -352,3 +390,10 @@ const REP_KEY = 'alfred_repaso';
 function repGuarda(falta, extra) { if (aud && aud.kind === 'personal') try { localStorage.setItem(REP_KEY, JSON.stringify(Object.assign({ key: aud.key, file: aud.file, check: aud.check, rows: aud.rows, falta }, extra))); } catch (e) { /* sin sitio: se sigue mientras la aplicación esté abierta */ } }
 function repBorra() { localStorage.removeItem(REP_KEY); }
 function repGuardado() { try { const g = JSON.parse(localStorage.getItem(REP_KEY)); return g && Array.isArray(g.rows) && fin().months[g.key] ? g : null; } catch (e) { return null; } }
+
+// Desde cuándo y hasta cuándo pedir el extracto de un mes
+function repCuando(key) {
+  if (!fin().months[key] || !fin().months[key].weeks.length) return '';
+  const to = audPeriod(key).to, mes = monthLabel(key).split(' ')[0].toLowerCase();
+  return '<p class="note" style="text-align:center">Extracto de ' + mes + ': desde el día que cobró hasta el domingo ' + fmtShort(to) + '. ' + (today() > to ? 'Ya puede subirlo.' : 'Súbalo ese domingo por la noche o el lunes.') + '</p>';
+}
