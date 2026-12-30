@@ -40,7 +40,7 @@ function audBuild(rows, key, fileName) {
   m.expenses.filter(e => audGross(e) > 0).forEach(e => add({ src: 'lista', ref: e, amount: audGross(e), date: null, name: e.name }, monthFull));
   // La paga extra sirve para emparejar; no cuenta como «sobra» si no sale en este extracto.
   (m.extra ? m.extra.items : []).filter(i => audGross(i) > 0).forEach(i => add({ src: 'extra', ref: i, amount: audGross(i), date: null, name: i.name }, false));
-  m.alloc.filter(a => a.amount > 0).forEach(a => add({ src: 'reparto', ref: a, amount: a.amount, date: null, name: a.name }, monthFull));
+  m.alloc.filter(a => a.amount > 0 && !isWeekly(a)).forEach(a => add({ src: 'reparto', ref: a, amount: a.amount, date: null, name: a.name }, monthFull));
   const outs = inside.filter(r => r.amount < 0).map(r => Object.assign({}, r, { abs: -r.amount })).sort((a, b) => b.abs - a.abs);
   const matched = [], doubts = [];
   const fixedTol = v => Math.max(2.5, v * 0.10); // lo que se divide entre amigos o varía un poco
@@ -49,7 +49,7 @@ function audBuild(rows, key, fileName) {
     const d = Math.abs(o.abs - i.amount), ov = audOverlap(o.desc, i.name), fixed = i.src !== 'gasto';
     if (i.date && audSpanDays(i.date, o.date) > 5) return null;
     let ok;
-    if (fixed) ok = strict ? d <= 0.11 || (ov && d <= fixedTol(i.amount)) : d <= fixedTol(i.amount);
+    if (fixed) ok = strict ? d <= 0.11 || (ov && d <= fixedTol(i.amount)) : i.src !== 'reparto' && d <= Math.max(0.5, i.amount * 0.025); // sin nombre parecido, solo si el importe es casi igual
     else if (!i.date) ok = d <= 0.02 || (ov && d <= (strict ? 0.5 : Math.max(1.5, o.abs * 0.03)));
     else ok = strict ? d <= 0.11 || (ov && d <= 0.5) : d <= Math.max(1.5, o.abs * 0.03);
     return ok ? { i, d, score: d - (ov ? 0.3 : 0) } : null;
@@ -83,7 +83,7 @@ function audCard() {
   const p = audPending();
   return '<section class="card wide"><h3>🧾 Revisar con el extracto del banco</h3>' + (p ? '<p class="note warn-note">Falta subir el extracto de ' + monthLabel(p).toLowerCase() + ' y verificar las cuentas.</p>' : '') +
     '<p class="note">Suba el Excel, CSV o PDF del banco. Alfred solo audita: le dice qué cuadra, qué falta y qué sobra. No apunta ni cambia nada.</p>' +
-    '<label class="btn" style="cursor:pointer">📎 Subir extracto<input type="file" class="aud-file" accept=".pdf,.csv,.xlsx,text/csv,application/pdf" hidden></label></section>';
+    '<label class="btn" style="cursor:pointer">📎 Subir extracto<input type="file" class="aud-file" accept=".json,application/json,.pdf,.csv,.xlsx,text/csv,application/pdf" hidden></label></section>';
 }
 function audPreview(a) {
   const v = audVerdict(a), diff = r2(a.bankOut - a.alfredOut);
@@ -119,7 +119,7 @@ async function audFile(file) {
     if (!rows.length) throw new Error('no reconozco movimientos');
     const key = audMonthOf(rows);
     if (!key) throw new Error('las fechas no caen en ningún mes de Alfred');
-    aud = Object.assign(audBuild(rows, key, file.name), { kind: 'personal', unsigned: map.unsigned });
+    aud = Object.assign(audBuild(rows, key, file.name), { kind: 'personal', unsigned: map.unsigned, check: sheets[si].check });
     finTab = 'personal'; render(); audWizStart();
   } catch (e) { aud = null; dice('No he podido leer el extracto: ' + e.message + '.'); }
 }

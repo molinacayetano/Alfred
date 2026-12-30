@@ -262,3 +262,22 @@ button.vk { cursor: pointer; }
 .bk-tick { display: grid; place-content: center; flex: none; width: 22px; height: 22px; border-radius: 7px; border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); font-style: normal; font-weight: 700; }
 .bk-opt.on .bk-tick { background: var(--c); color: var(--bg); }
 .bk-eff b { font-weight: 700; }
+
+/* 30-12-2026 (alfred-86): el repaso en una sola pantalla y los regalos por cachos */
+.bk-q { border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); border-radius: 14px; padding: 4px 12px 10px; }
+.bk-q .row { border: 0; }
+.bk-q + .bk-q { margin-top: 8px; }
+.bk .bk-h { text-align: center; margin: 14px 0 8px; }
+.bk-q .bk-chips { justify-content: center; }
+.bk .label { overflow-wrap: anywhere; min-width: 0; }
+.bk .bk-chip { min-height: 38px; }
+.bk-res { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.bk-aviso { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; border: 1px solid var(--warn); border-radius: 14px; padding: 12px; margin: 10px 0; }
+.bk-aviso small { color: var(--muted); }
+.bk-opt .cacho { padding-left: 12px; border-left: 2px solid var(--c); }
+.bk-cc { display: flex; align-items: flex-start; justify-content: center; gap: 10px; padding: 0 0 8px; }
+.bk-cachos { flex: 1; }
+.bk-cachos summary { cursor: pointer; color: var(--muted); font-size: 13px; min-height: 34px; display: flex; align-items: center; justify-content: center; }
+.bk-cachos .sub { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.bk-cachos .sub b { white-space: nowrap; }
+.bk-q .bk-chip.on { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--text); border-color: var(--accent); }

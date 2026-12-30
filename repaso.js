@@ -1,0 +1,165 @@
+'use strict';
+/* 30-12-2026 (alfred-86): el repaso del banco se resuelve solo.
+   Antes de preguntar, Alfred quita lo que se explica por sí mismo: devoluciones, traspasos propios,
+   regalos entre varios, su parte de lo compartido y los cafés sueltos de la semana.
+   También puede traer un repaso ya resuelto (archivo .json hecho por Claude). */
+let audSol = null; // { key, sol: [{ r: [n], t, a: [enlaces], duda }], parts: { apartado: [[nombre, su parte, precio]] } }
+
+const repGross = x => r2((x.amount || 0) + sum(x.back || [], b => b.amount));
+// El grupo más pequeño que suma «target». Devuelve null si no hay, o si hay dos formas distintas.
+function repSubset(list, target, tol, max, first, unique) {
+  for (let size = 1; size <= Math.min(max, list.length); size++) {
+    const hits = [], sig = new Set();
+    const go = (from, pick, acc) => {
+      if (hits.length > 1) return;
+      if (pick.length === size) { if (Math.abs(acc - target) <= tol) { const s = pick.map(x => (unique ? list.indexOf(x) : x.amt)).sort().join(); if (!sig.has(s)) { sig.add(s); hits.push(pick.slice()); } } return; }
+      for (let i = from; i < list.length; i++) { if (acc + list[i].amt > target + tol) continue; pick.push(list[i]); go(i + 1, pick, r2(acc + list[i].amt)); pick.pop(); }
+    };
+    go(0, [], 0);
+    if (hits.length === 1 || (first && hits.length)) return hits[0];
+    if (hits.length) return null;
+  }
+  return null;
+}
+const repShop = r => plain(r.desc).replace(/^(compra bizum|compra internet en|compra|pago movil en|bizum a favor de|bizum de)\s+/, '').split(/[\s,*.]+/).slice(0, 2).join(' ');
+
+function repasoSolve(rows, key) {
+  const m = fin().months[key], done = new Set(), ids = new Set(m.audIds || []), auto = [];
+  const items = [];
+  const add = (pre, ref, name, amt, week, kind) => { if (amt > 0 && !ids.has(ref.id)) items.push({ pre, ref, name, amt: r2(amt), week, kind }); };
+  m.spends.forEach(s => add('s', s, s.note || s.cat || 'Gasto', repGross(s), s.week));
+  m.expenses.forEach(e => add('e', e, e.name, repGross(e), null, e.kind));
+  (m.extra ? m.extra.items : []).forEach(i => add('x', i, i.name, repGross(i)));
+  m.alloc.filter(a => !isWeekly(a)).forEach(a => add('a', a, a.name, a.amount));
+  const free = () => items.filter(i => !ids.has(i.ref.id)), left = f => rows.filter(r => !done.has(r) && f(r));
+  const no = (m.audNo || []).slice(), isNo = r => no.includes(r.date + '|' + r2(r.amount) + '|' + r.desc);
+  const take = (rs, txt, its, duda) => { if (rs.some(isNo)) return; rs.forEach(r => done.add(r)); (its || []).forEach(i => ids.add(i.ref.id)); auto.push({ rows: rs, txt, duda: duda || '', items: (its || []).map(i => i.ref.id) }); };
+  const per = audPeriod(key), inside = r => r.date >= per.from && r.date <= per.to;
+
+  // 0. Lo que ya viene resuelto
+  if (audSol && audSol.key === key) audSol.sol.forEach(s => {
+    const rs = [];
+    s.r.map(n => audSol.rows[n]).forEach(k => { const r = rows.find(x => !done.has(x) && !rs.includes(x) && x.date === k.date && x.amount === k.amount && x.desc === k.desc); if (r) rs.push(r); });
+    if (!rs.length) return;
+    const its = [], lost = [];
+    (s.a || []).forEach(([where, amt]) => {
+      const pool = free().filter(i => !its.includes(i));
+      if (typeof where === 'number') { const h = repSubset(pool.filter(i => i.pre === 's' && i.week === where), amt, 0.03, 5, true); if (h) its.push(...h); else lost.push(money(amt) + ' en la semana ' + (where + 1)); return; }
+      const h = pool.find(i => plain(i.name).trim() === plain(where).trim() && Math.abs(i.amt - amt) < 0.11) || pool.find(i => plain(i.name).includes(plain(where).trim()));
+      if (h) its.push(h); else if (!items.some(i => plain(i.name).includes(plain(where).trim()))) lost.push('«' + where + '»');
+    });
+    take(rs, s.t, its, s.duda);
+    if (lost.length && done.has(rs[0])) auto[auto.length - 1].lost = lost;
+  });
+
+  // 1. Devoluciones: la compra y su devolución se anulan
+  const isBack = r => r.amount > 0 && /devoluci[oó]n compra|reembolso|refund/i.test(r.desc);
+  left(isBack).forEach(b => {
+    const o = left(r => r.amount < 0 && Math.abs(r.amount + b.amount) < 0.011 && /compra|movil/i.test(r.desc) && r.date <= addDays(b.date, 1)).sort((x, y) => y.date.localeCompare(x.date))[0];
+    if (o) take([o, b], 'Comprado y devuelto');
+  });
+  const backs = left(isBack);
+  if (backs.length > 1) left(r => r.amount < 0 && /compra/i.test(r.desc)).forEach(o => {
+    const h = repSubset(backs.filter(b => !done.has(b)).map(b => ({ amt: b.amount, b })), -o.amount, 0.011, 3);
+    if (h) take([o].concat(h.map(x => x.b)), 'Comprado y devuelto');
+  });
+  // 2. Traspasos de ida y vuelta
+  const moved = r => /^transferencia/i.test(r.desc);
+  left(r => r.amount > 0 && moved(r)).forEach(i => {
+    const o = left(r => r.amount === -i.amount && moved(r) && Math.abs(diffDays(r.date, i.date)) <= 4)[0];
+    if (o) take([o, i], 'Traspaso de ida y vuelta');
+  });
+  // 3. Una compra entre muchos: varios Bizum casi iguales
+  left(r => r.amount < -20).filter(inside).forEach(o => {
+    const near = left(r => r.amount > 0 && /bizum/i.test(r.desc) && !isBack(r) && diffDays(o.date, r.date) >= -3 && diffDays(o.date, r.date) <= 12);
+    const n = {}; near.forEach(r => { n[r.amount] = (n[r.amount] || 0) + 1; });
+    const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0]; if (!top || top[1] < 4) return;
+    const each = Number(top[0]), grp = near.filter(r => Math.abs(r.amount - each) <= 0.3), got = sum(grp, r => r.amount), k = -o.amount / each;
+    if (Math.abs(k - Math.round(k)) > 0.15 || got > -o.amount + 0.5 || got < -o.amount * 0.6) return;
+    const mine = free().filter(i => i.pre !== 'a' && Math.abs(i.amt - each) < 0.06).slice(0, 1);
+    take([o].concat(grp), 'Compra entre ' + Math.round(k) + ': ' + grp.length + ' Bizum recibidos', mine);
+  });
+  // Regalos por cachos: un pago puede ser uno o varios trozos, con o sin el Bizum de quien puso su parte
+  const pieces = []; (m.extra ? m.extra.items : []).forEach(i => (i.parts || []).forEach((p, n) => pieces.push({ amt: p[2] || p[1], name: p[0], of: { ref: i, name: i.name }, used: (m.audPz || []).includes(i.id + '#' + n) })));
+  // Primero lo más seguro (un trozo exacto), después con Bizum y al final sumas de varios trozos
+  const isShop = r => /^(compra|pago)/i.test(r.desc);
+  const plainPay = r => r.amount < -7 && inside(r) && !moved(r) && !free().some(i => Math.abs(i.amt + r.amount) < 0.021);
+  const give = (rs, h) => { h.forEach(p => { p.used = true; }); take(rs, h.map(p => p.of.name + ': ' + p.name).join(' · '), [...new Set(h.map(p => p.of))]); };
+  const open1 = () => pieces.filter(p => !p.used);
+  const only1 = (l, hint) => { if (l.length > 1) l = l.filter(p => audOverlap(hint, p.of.name) || audOverlap(hint, p.name)); return l.length === 1 ? l : null; };
+  const pass = fn => { if (open1().length) left(plainPay).forEach(o => { const x = fn(o); if (x) give(x[0], x[1]); }); };
+  pass(o => { const h = only1(open1().filter(p => Math.abs(p.amt + o.amount) < 0.011), o.desc); return h && [[o], h]; });
+  pass(o => { const h = only1(open1().filter(p => audOverlap(o.desc, p.name) && Math.abs(p.amt + o.amount) <= 0.5), ''); return h && [[o], h]; });
+  pass(o => { if (!isShop(o)) return null; for (const b of left(r => r.amount > 7 && /bizum/i.test(r.desc) && !isBack(r) && Math.abs(diffDays(o.date, r.date)) <= 12)) { const h = only1(open1().filter(p => Math.abs(p.amt - (-o.amount - b.amount)) <= 0.06), b.desc); if (h) return [[o, b], h]; } return null; });
+  pass(o => { if (!isShop(o)) return null; for (const g of new Set(open1().map(p => p.of))) { const h = repSubset(open1().filter(p => p.of === g), -o.amount, 0.021, 5); if (h) return [[o], h]; } return null; });
+  pass(o => { const h = isShop(o) && repSubset(open1(), -o.amount, 0.011, 4, false, true); return h && [[o], h]; });
+  // Jubilación va a eToro, y la mentoría sale del apartado de Amazon
+  left(r => r.amount < 0 && inside(r) && /etoro/i.test(r.desc)).forEach(o => { const i = free().find(x => /jubil/i.test(x.name) && Math.abs(x.amt + o.amount) < 1); if (i) take([o], 'Jubilación en eToro', [i]); });
+  m.alloc.filter(x => x.amount - xferAmt(key, x) > 1).forEach(x => { const o = left(r => inside(r) && isShop(r) && Math.abs(-r.amount - (x.amount - xferAmt(key, x))) < 1)[0]; if (o) take([o], 'Mentoría, sale de «' + x.name + '»'); });
+  // 4. Traspasos a los ahorros: los apartados del sueldo y de la paga extra
+  const pots = () => free().filter(i => (i.pre === 'a' && !noTransfer(i.ref)) || (i.pre === 'x' && extraPot(i.ref))).map(i => Object.assign({}, i, { amt: i.pre === 'a' ? xferAmt(key, i.ref) : i.amt })).filter(i => i.amt > 0);
+  const outT = left(r => r.amount < 0 && moved(r) && inside(r));
+  const all = outT.length > 1 && repSubset(pots(), -sum(outT, r => r.amount), 0.5, 8, true);
+  if (all) take(outT, 'Traspaso a sus ahorros', all);
+  else outT.forEach(o => { const h = repSubset(pots(), -o.amount, 0.5, 5); if (h) take([o], 'Traspaso a sus ahorros', h); });
+  // 5. Lo fijo que comparte: el banco cobra el total y en Alfred está su parte
+  free().filter(i => i.pre === 'e' && i.kind === 'fijo').forEach(i => {
+    const w = plain(i.name).split(/[^a-z0-9]+/).filter(x => x.length >= 5), hit = r => plain(r.desc).split(/[^a-z0-9]+/).some(t => w.some(x => t.startsWith(x)));
+    const rs = left(r => inside(r) && r.amount < 0 && hit(r)); if (!w.length || !rs.length) return;
+    const got = left(r => inside(r) && r.amount > 0 && hit(r));
+    take(rs.concat(got), Math.abs(-sum(rs, r => r.amount) - i.amt) < 0.11 ? i.name : i.name + ': en Alfred está su parte, ' + money(i.amt), [i]);
+  });
+  // 6. Dos o tres pagos a la misma tienda que juntos son un gasto apuntado
+  const shops = {}; left(r => r.amount < 0 && inside(r)).forEach(r => { (shops[repShop(r)] = shops[repShop(r)] || []).push(r); });
+  Object.values(shops).filter(l => l.length > 1 && l.length < 9).forEach(l => free().filter(i => i.pre !== 'a' && i.pre !== 's').forEach(i => {
+    const h = repSubset(l.filter(r => !done.has(r)).map(r => ({ amt: -r.amount, r })), i.amt, 0.05, 3);
+    if (h && h.length > 1) take(h.map(x => x.r), i.name, [i]);
+  }));
+  // Un pago menos un ingreso que habla de lo mismo («dinero para el jersey»)
+  left(r => r.amount > 0 && inside(r)).forEach(b => free().filter(i => i.pre !== 'a' && audOverlap(b.desc, i.name)).forEach(i => {
+    if (done.has(b)) return;
+    const o = left(r => r.amount < 0 && Math.abs(-r.amount - b.amount - i.amt) < 0.06)[0];
+    if (o) take([o, b], i.name, [i]);
+  }));
+  // 7. Los cafés sueltos: todos los pagos pequeños del mismo sitio en una semana
+  m.weeks.forEach((start, w) => {
+    const g = {}; left(r => r.amount < 0 && r.amount > -5 && r.date >= start && r.date <= addDays(start, 6)).forEach(r => { (g[repShop(r)] = g[repShop(r)] || []).push(r); });
+    Object.values(g).filter(l => l.length > 1).forEach(l => {
+      const h = repSubset(free().filter(i => i.pre === 's' && i.week === w).sort((a, b) => a.amt - b.amt), r2(-sum(l, r => r.amount)), 0.03, 6, true);
+      if (h) take(l, 'Pagos pequeños de la semana ' + (w + 1), h);
+    });
+  });
+  return { auto, done, ids: [...ids] };
+}
+
+/* ---------- Regalos y destinos por cachos ---------- */
+const partsText = i => (i.parts || []).map(p => p[0] + ' ' + amtText(p[1])).join('\n');
+ACTIONS.finParts = el => {
+  const it = fin().months[el.dataset.key].extra.items.find(x => x.id === el.dataset.id); if (!it) return;
+  openModal('Cachos de «' + it.name + '»', '<p class="note">Una línea por cosa: el nombre y, al final, lo que paga usted. El total se suma solo.</p><textarea class="input" name="cachos" rows="7" placeholder="Camisa 12,50">' + esc(partsText(it)) + '</textarea>', fd => {
+    const out = [], bad = [];
+    String(fd.get('cachos')).split('\n').map(x => x.trim()).filter(Boolean).forEach(l => { const x = l.match(/^(.*\S)\s+([\d.,+\-*\/()]+)\s*€?$/), v = x ? evalAmt(x[2]) : NaN; if (v > 0) { const old = (it.parts || []).find(p => p[0] === x[1]); out.push([x[1], v].concat(old && old[2] ? [old[2]] : [])); } else bad.push(l); });
+    if (bad.length) { toast('Falta el importe en «' + bad[0] + '»'); return false; }
+    it.parts = out; const t = r2(sum(out, p => p[1]));
+    if (out.length && Math.abs(t - it.amount) > 0.05) setAmount(it, amtText(t));
+    save(); render(); toast('Guardado');
+  });
+};
+
+/* ---------- Traer un repaso resuelto ---------- */
+const repFile = audFile;
+audFile = async function (file) {
+  audSol = null;
+  if (/\.json$/i.test(file.name)) {
+    try {
+      const d = JSON.parse(await file.text());
+      if (d.alfred !== 'repaso' || !fin().months[d.key]) throw new Error('no es un repaso de un mes que tenga aquí');
+      const rows = d.rows.map(r => ({ date: r[0], desc: r[1], amount: r[2] }));
+      audSol = { key: d.key, rows, sol: d.sol, parts: d.parts || {} };
+      aud = Object.assign(audBuild(rows, d.key, file.name), { kind: 'personal', check: d.check });
+      finTab = 'personal'; render(); audWizStart();
+    } catch (e) { aud = null; audSol = null; dice('No he podido abrir el repaso: ' + e.message + '.'); }
+    return;
+  }
+  return repFile(file);
+};

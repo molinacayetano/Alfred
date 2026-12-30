@@ -269,7 +269,8 @@ function pdfStatement(pages) {
   const all = pages.map(p => p.map(l => l.cells.map(c => c.s).join(' ')).join('\n')).join('\n');
   const yearGuess = (all.match(/\b(20\d\d)\b/) || [])[1];
   const rows = [];
-  let cols = null, prevBal = null, done = false;
+  let cols = null, done = false;
+  const recs = []; // primero se leen todas las líneas; el signo se decide al final, con el saldo
   pages.forEach(lines => {
     if (done) return;
     // Cabecera de la tabla: dice en qué columna está cada cifra.
@@ -279,6 +280,8 @@ function pdfStatement(pages) {
       const near = lines.filter(x => Math.abs(l.y - x.y) < 20).flatMap(x => x.cells);
       const found = {};
       Object.keys(HEAD_COL).forEach(k => { const c = near.find(x => x.s.length < 40 && HEAD_COL[k].test(x.s)); if (c) found[k] = (c.x + c.x2) / 2; });
+      // «ENTRADA DE SALIDA DE» en una sola casilla: la entrada es la mitad izquierda
+      if (found.in !== undefined && found.in === found.out) { const c = near.find(x => HEAD_COL.in.test(x.s) && HEAD_COL.out.test(x.s)); if (c) { found.in = c.x + (c.x2 - c.x) / 4; found.out = c.x2 - (c.x2 - c.x) / 4; } }
       if (found.in !== undefined || found.out !== undefined || found.bal !== undefined || found.amt !== undefined) {
         cols = found; from = i + 1;
         for (let j = i + 1; j < i + 4 && lines[j] && l.y - lines[j].y < 20; j++) if (HEAD_ONLY.test(lines[j].cells.map(c => c.s).join(' '))) from = j + 1;
@@ -317,6 +320,9 @@ function pdfStatement(pages) {
         if (k === 0 && l === a.line) s = s.replace(PDF_DAY, '').trim();
         if (k === 0 && l.yearOf) s = s.replace(/^20\d\d/, '').trim();
         if (!s) return;
+        // Importe y saldo pegados en la misma casilla: «150,00 € 4.010,72 €»
+        const two = s.match(/^([+\-−]?[\d.]+,\d{2} ?(?:€|EUR)) ([+\-−]?[\d.]+,\d{2} ?(?:€|EUR))$/);
+        if (two) { const w = c.x2 - c.x; [two[1], two[2]].forEach((t, n) => money.push({ v: parseNum(t), mid: n ? c.x2 - w / 4 : c.x + w / 5, sign: /^[+\-−]/.test(t) })); return; }
         if (PDF_MONEY.test(s)) money.push({ v: parseNum(s), mid: (c.x + c.x2) / 2, sign: /^[+\-−]|-$/.test(s) });
         else words.push({ x: c.x, y: l.y, s });
       }));
@@ -324,28 +330,36 @@ function pdfStatement(pages) {
       money.sort((x, y) => x.mid - y.mid);
       const colOf = m => cols ? ['in', 'out', 'bal'].filter(k => cols[k] !== undefined).sort((p, q) => Math.abs(cols[p] - m.mid) - Math.abs(cols[q] - m.mid))[0] : null;
       const bal = money.length > 1 ? money[money.length - 1] : null, mv = money[0], size = Math.abs(mv.v);
-      let amount = null;
-      if (bal && prevBal != null && Math.abs(Math.abs(bal.v - prevBal) - size) < 0.011) amount = bal.v - prevBal;
-      else if (colOf(mv) === 'in') amount = size;
-      else if (colOf(mv) === 'out') amount = -size;
-      else if (mv.sign) amount = mv.v;
-      else amount = -size;
-      if (bal) prevBal = bal.v;
+      const col = colOf(mv), amount = col === 'in' ? size : col === 'out' ? -size : mv.sign ? mv.v : null;
       // El texto de una misma columna va junto, aunque ocupe varias líneas.
       words.sort((p, q) => p.x - q.x || q.y - p.y);
       const groups = [];
       words.forEach(w => { const g = groups[groups.length - 1]; if (g && w.x - g.x < 12) g.w.push(w); else groups.push({ x: w.x, w: [w] }); });
-      const desc = groups.map(g => g.w.sort((p, q) => q.y - p.y).map(w => w.s).join(' ')).join(' · ').slice(0, 120);
+      const desc = groups.map(g => g.w.sort((p, q) => q.y - p.y).map(w => w.s).join(' ')).join(' · ').slice(0, 147);
       if (/saldo (?:inicial|final)|opening balance|closing balance/i.test(desc)) return;
-      rows.push([a.date, desc, Math.round(amount * 100) / 100]);
+      // La fecha valor es el día real de la compra; la otra es cuando el banco la apunta
+      const val = desc.match(/Fecha valor: (\d{2}\/\d{2}\/\d{4})(?: · )?/i);
+      rows.push(1);
+      recs.push({ date: (val && parseDate(val[1])) || a.date, desc: val ? desc.replace(val[0], '').trim() : desc, size, amount, bal: bal ? bal.v : null });
     });
   });
-  return rows;
+  // El saldo dice si entra o sale. Unos bancos van del más antiguo al más nuevo, y otros al revés.
+  const step = (i, d) => (recs[i + d] && recs[i].bal != null && recs[i + d].bal != null ? recs[i].bal - recs[i + d].bal : null);
+  const fits = (i, d) => { const x = step(i, d); return x != null && Math.abs(Math.abs(x) - recs[i].size) < 0.011; };
+  const hits = d => recs.filter((r, i) => fits(i, d)).length, dir = hits(1) > hits(-1) ? 1 : -1;
+  const negs = recs.some(r => r.amount < 0);
+  const out = recs.map((r, i) => {
+    const v = fits(i, dir) ? step(i, dir) : r.amount != null ? r.amount : negs ? r.size : -r.size;
+    return [r.date, r.desc, Math.round(v * 100) / 100];
+  });
+  const can = recs.filter((r, i) => step(i, dir) != null).length;
+  out.check = { seen: recs.length, can, ok: hits(dir) }; // cuántas líneas cuadran con el saldo
+  return out;
 }
 async function parsePdf(buf) {
   const pages = await pdfPages(buf);
   if (!pages.some(p => p.length)) throw new Error('no encuentro texto en el PDF (quizá es una foto escaneada)');
   const rows = pdfStatement(pages);
   if (!rows.length) throw new Error('no reconozco movimientos en este PDF');
-  return [{ name: 'PDF', rows: [['Fecha', 'Concepto', 'Importe']].concat(rows) }];
+  return [{ name: 'PDF', rows: [['Fecha', 'Concepto', 'Importe']].concat(Array.from(rows)), check: rows.check }];
 }

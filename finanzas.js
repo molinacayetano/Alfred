@@ -223,6 +223,8 @@ function readCat(fd, n) {
 const onlyNums = t => /^[\d\s.,+*\/()\-]*$/.test(t || '');
 // Gasto semanal y préstamo no se transfieren: el dinero ya está en la cuenta o se cobra solo.
 const isWeekly = a => /^gasto semanal/i.test((a.name || '').trim());
+// Regalos divididos en cachos: [nombre, su parte, precio completo]
+const partsView = i => i.parts && i.parts.length ? '<details class="bk-cachos"><summary>' + i.parts.length + ' cachos</summary>' + i.parts.map(p => '<small class="sub"><span>' + esc(p[0]) + '</span><b>' + money(p[1]) + '</b></small>').join('') + '</details>' : '';
 const noTransfer = a => isWeekly(a) || /^pr[ée]stamo/i.test((a.name || '').trim());
 // A qué ahorro de Trade Republic va un destino de la paga extra (por su nombre).
 /* Categorías de la paga extra: cada destino lleva una. Tipo "ahorro" = suma a ese ahorro al marcar ✓;
@@ -576,7 +578,7 @@ function extraCard(key, m) {
   return '<section class="card c-extra"><h3>Paga extra <span class="count">' + money(m.extra.income) + '</span></h3>' +
     (tk.length ? '<p class="note">Marque ✓ cuando haya hecho cada envío. ' + tk.filter(i => i.done).length + ' de ' + tk.length + ' hechos' + (pend ? ' · faltan ' + money(pend) : ' · todo hecho') + '.</p>' : '') +
     sumBtn() + m.extra.items.map(i => '<div class="row tx' + (i.done ? ' tx-done' : '') + '"' + sumAttr('x' + i.id, i.amount) + '>' + (noExtraTick(i) ? '' : '<span class="box" data-act="finTickX" data-key="' + key + '" data-id="' + i.id + '">✓</span>') + '<span class="label" data-act="finEditExtra" data-key="' + key + '" data-id="' + i.id + '">' + esc(i.name) + sumSub(i) + (i.back && i.back.length ? '<small class="sub">' + esc(backText(i)) + '</small>' : '') + (destOf(i) ? '<small class="sub">Categoría: ' + esc(destOf(i)) + '</small>' : '<small class="sub">Sin categoría</small>') + (i.done ? '<small class="sub"><em>Hecho el ' + fmtShort(i.done.date) + (i.done.added ? ' · sumado al ahorro' : '') + '</em></small>' : '') + '</span><span class="meta editable" data-act="finEditExtra" data-key="' + key + '" data-id="' + i.id + '" title="Editar importe">' + money(i.amount) + '</span>' + addBtn('extra', i.id, key) +
-      '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="extra" data-id="' + i.id + '">×</button></div>').join('') +
+      '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="extra" data-id="' + i.id + '">×</button></div>' + (noExtraTick(i) || !extraPot(i) ? '<div class="bk-cc">' + partsView(i) + '<button class="bk-chip" data-act="finParts" data-key="' + key + '" data-id="' + i.id + '">' + (i.parts && i.parts.length ? 'Cambiar' : '+ Cachos') + '</button></div>' : '')).join('') +
     '<div style="margin-top:10px"><button class="btn small ghost" data-act="finAddExtra" data-key="' + key + '">+ Destino</button> <button class="btn small ghost" data-act="finExtraCats">Categorías</button></div>' +
     (netMove(m, 'extra') ? '<p class="note">Traspasos: ' + money(netMove(m, 'extra')) + '</p>' : '') +
     '<div class="sum-line"><span>Queda</span><b>' + money(extraLeft(m)) + '</b></div></section>';

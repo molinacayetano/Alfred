@@ -227,12 +227,23 @@ function trPrepare() {
   trade().movs.forEach(m => { if (m.date) { const k = dupKey(m); have[k] = (have[k] || 0) + 1; } });
   trImp.dups = 0;
   trImp.items = [];
-  rows.forEach(r => {
-    const k = dupKey(r);
-    if (have[k]) { have[k]--; trImp.dups++; return; }
+  const rest = rows.filter(r => { const k = dupKey(r); if (!have[k]) return true; have[k]--; trImp.dups++; return false; });
+  // El mismo importe con otro texto y a tres días como mucho: es el mismo movimiento (salvo que haya dos)
+  const same = trade().movs.filter(m => m.date && have[dupKey(m)] > 0 && !rows.some(r => dupKey(r) === dupKey(m)));
+  rest.forEach(r => {
+    const i = same.findIndex(m => Math.abs(m.amount - r.amount) < 0.006 && Math.abs(diffDays(m.date, r.date)) <= 3);
+    if (i >= 0) { same.splice(i, 1); trImp.dups++; return; }
     trImp.items.push(Object.assign(r, trClassify(r.desc, r.amount)));
   });
   trImp.items.sort((a, b) => (b.pot === 'pendiente') - (a.pot === 'pendiente') || a.date.localeCompare(b.date));
+}
+// Traspasos que ya sumó al marcar ✓ en el reparto o en la paga extra: no se cuentan otra vez
+function trSkipTicked() {
+  const ticked = []; Object.values(fin().months).forEach(m => m.alloc.concat(m.extra ? m.extra.items : []).forEach(a => { if (a.done && a.done.added > 0) ticked.push({ amt: a.done.added, date: a.done.date, used: false }); }));
+  trImp.items.filter(x => x.amount > 0 && x.pot === 'pendiente' && /transfer/i.test(x.desc)).forEach(x => {
+    const h = typeof repSubset === 'function' && repSubset(ticked.filter(a => !a.used && Math.abs(diffDays(a.date, x.date)) <= 12), x.amount, 0.5, 6, true);
+    if (h) { h.forEach(a => { a.used = true; }); Object.assign(x, { pot: 'ignorar', cat: '', why: '' }); }
+  });
 }
 function trOpenSheet(si) {
   trImp.si = si;

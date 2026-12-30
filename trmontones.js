@@ -54,6 +54,7 @@ trPrepare = function () {
   });
   out.sort((a, b) => TM_ORDER.indexOf(a.grp) - TM_ORDER.indexOf(b.grp) || (a.date || '').localeCompare(b.date || ''));
   trImp.items = out;
+  trSkipTicked();
 };
 
 
