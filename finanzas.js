@@ -710,6 +710,8 @@ function santanderParts(key) {
     ['Sobrante del mes anterior', carryInfo(m).total],
     ['Saldo semanal del mes anterior', carryInfo(m).on ? carryInfo(m).week : m.carry || 0],
     ...mesesSinHacer(key).map(k => ['Transferencias de ' + monthLabel(k).toLowerCase() + ' sin hacer', sum(sinHacer(k), x => x.amount)]),
+    ...finKeys().filter(k => k <= key && fin().months[k].bankAdj).map(k => [(fin().months[k].bankAdj.v < 0 ? 'Falta, según el banco' : 'Sin repartir, según el banco') + ' (' + monthLabel(k).toLowerCase() + ')', fin().months[k].bankAdj.v]),
+    ['Pagos del banco aún sin apuntar', r2(sum(finKeys().filter(k => k <= key), k => sum(bankLate(k, k < key), x => x.a)))],
     ['Paga extra: lo que sigue en el banco', ex ? r2(ex.income - exDone - gifts) : 0],
     ['Préstamo (sale a primeros de mes)', -loan],
     ['Cuota de mentoría', -mentor],
@@ -721,6 +723,17 @@ function santanderParts(key) {
 }
 // El mes que manda hoy en el banco: el último que ya ha empezado, aunque su primera semana cuente en el anterior.
 const mesBanco = key => finKeys().filter(k => k + '-01' <= today()).pop() || key;
+// Movimientos del final del extracto que son de la primera semana del mes siguiente y nadie ha apuntado todavía
+function bankLate(key, onlyOut) {
+  const l = fin().months[key].bankLate || [], n = fin().months[addMonths(key + '-01', 1).slice(0, 7)]; if (!l.length) return [];
+  const noted = n ? n.spends.concat(n.expenses).map(x => r2(x.amount + sum(x.back || [], b => b.amount))) : [];
+  return l.filter(x => { if (x.a > 0) return !onlyOut; const j = noted.findIndex(v => Math.abs(v + x.a) < 0.06); if (j < 0) return true; noted.splice(j, 1); return false; });
+}
+// Lo que debería haber hoy: antes del día 1, también cuenta lo ya gastado del mes nuevo
+function santanderHoy(key) {
+  const k = mesBanco(key), n = addMonths(k + '-01', 1).slice(0, 7);
+  return santanderNow(today() < n + '-01' && fin().months[n] ? n : k);
+}
 function santanderNow(key) { const p = santanderParts(key); return p ? p.total : null; }
 function santanderInfo(key) {
   const p = santanderParts(key);

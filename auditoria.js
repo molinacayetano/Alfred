@@ -119,7 +119,7 @@ async function audFile(file) {
     if (!rows.length) throw new Error('no reconozco movimientos');
     const key = audMonthOf(rows);
     if (!key) throw new Error('las fechas no caen en ningún mes de Alfred');
-    aud = Object.assign(audBuild(rows, key, file.name), { kind: 'personal', unsigned: map.unsigned, check: sheets[si].check });
+    aud = Object.assign(audBuild(rows, key, file.name), { kind: 'personal', unsigned: map.unsigned, check: sheets[si].check || { bal: audBalanceGuess(sheets[si], map), date: rows.map(r => r.date).sort().pop() } });
     finTab = 'personal'; render(); audWizStart();
   } catch (e) { aud = null; dice('No he podido leer el extracto: ' + e.message + '.'); }
 }

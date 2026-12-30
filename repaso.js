@@ -195,21 +195,24 @@ function repasoTry(rows, key, loose) {
   left(r => r.amount < 0 && inside(r) && /etoro/i.test(r.desc)).forEach(o => { const i = free().find(x => /jubil/i.test(x.name) && Math.abs(x.amt + o.amount) < 1); if (i) take([o], 'Jubilación en eToro', [i]); });
   m.alloc.filter(x => x.amount - xferAmt(key, x) > 1).forEach(x => { const o = left(r => inside(r) && isShop(r) && Math.abs(-r.amount - (x.amount - xferAmt(key, x))) < 1)[0]; if (o) take([o], 'Mentoría, sale de «' + x.name + '»'); });
   // 4. Traspasos a los ahorros: los apartados del sueldo y de la paga extra
+  // El concepto nombra sus propios apartados («Viajes, Amz, Coche»): manda el concepto, aunque no cuadre al céntimo.
+  // Vale aunque el apartado ya estuviera unido en otra revisión. Primero los que cuadran justo.
+  const mine = m.alloc.filter(a => !isWeekly(a) && !noTransfer(a)).map(a => ({ pre: 'a', ref: a, name: a.name, amt: xferAmt(key, a) })).concat((m.extra ? m.extra.items : []).filter(i => extraPot(i)).map(i => ({ pre: 'x', ref: i, name: i.name, amt: i.amount }))).filter(i => i.amt > 0);
+  [true, false].forEach(justo => left(r => r.amount < 0 && moved(r) && inside(r)).forEach(o => {
+    const c = plain(o.desc).split(/concepto:?\s*/)[1]; if (!c) return;
+    const w = c.split(/[^a-z0-9]+/).map(x => x === 'amz' ? 'amazon' : x).filter(x => x.length > 3 && !/^(parte|paga|extra|para|ahorros?)$/.test(x));
+    const pool = mine.filter(i => w.some(x => plain(i.name).includes(x)) && (!/paga extra/.test(c) || i.pre === 'x'));
+    if (!pool.length || w.filter(x => pool.some(i => plain(i.name).includes(x))).length < Math.min(2, w.length)) return;
+    const sin = pool.filter(i => !ids.has(i.ref.id)), h = repSubset(sin, -o.amount, 0.5, 6, true) || repSubset(pool, -o.amount, 0.5, 6, true) || (justo ? null : sin.length ? sin : pool);
+    if (!h) return;
+    const t = r2(sum(h, i => i.amt));
+    take([o], 'Traspaso a sus ahorros' + (Math.abs(t + o.amount) > 0.5 ? ' (tenía apuntados ' + money(t) + ')' : ''), h);
+  }));
   const pots = () => free().filter(i => (i.pre === 'a' && !noTransfer(i.ref)) || (i.pre === 'x' && extraPot(i.ref))).map(i => Object.assign({}, i, { amt: i.pre === 'a' ? xferAmt(key, i.ref) : i.amt })).filter(i => i.amt > 0);
   const outT = left(r => r.amount < 0 && moved(r) && inside(r));
   const all = outT.length > 1 && repSubset(pots(), -sum(outT, r => r.amount), 0.5, 8, true);
   if (all) take(outT, 'Traspaso a sus ahorros', all);
   else outT.forEach(o => { const h = repSubset(pots(), -o.amount, 0.5, 5); if (h) take([o], 'Traspaso a sus ahorros', h); });
-  // El concepto nombra sus propios apartados («Viajes, Amz, Coche»): es dinero suyo, aunque no cuadre al céntimo
-  // Vale aunque el apartado ya estuviera unido en otra revisión
-  const mine = m.alloc.filter(a => !isWeekly(a) && !noTransfer(a)).map(a => ({ pre: 'a', ref: a, name: a.name, amt: xferAmt(key, a) })).concat((m.extra ? m.extra.items : []).filter(i => extraPot(i)).map(i => ({ pre: 'x', ref: i, name: i.name, amt: i.amount }))).filter(i => i.amt > 0);
-  left(r => r.amount < 0 && moved(r) && inside(r)).forEach(o => {
-    const c = plain(o.desc).split(/concepto:?\s*/)[1]; if (!c) return;
-    const w = c.split(/[^a-z0-9]+/).map(x => x === 'amz' ? 'amazon' : x).filter(x => x.length > 3), pool = mine.filter(i => w.some(x => plain(i.name).includes(x)));
-    if (!pool.length || w.filter(x => pool.some(i => plain(i.name).includes(x))).length < Math.min(2, w.length)) return;
-    const sin = pool.filter(i => !ids.has(i.ref.id)), h = repSubset(pool, -o.amount, 0.5, 6, true) || (sin.length ? sin : pool), t = r2(sum(h, i => i.amt));
-    take([o], 'Traspaso a sus ahorros' + (Math.abs(t + o.amount) > 0.5 ? ' (tiene apuntados ' + money(t) + ')' : ''), h);
-  });
   // 5. Lo fijo que comparte: el banco cobra el total y en Alfred está su parte
   free().filter(i => i.pre === 'e' && i.kind === 'fijo').forEach(i => {
     const w = plain(i.name).split(/[^a-z0-9]+/).filter(x => x.length >= 5), hit = r => plain(r.desc).split(/[^a-z0-9]+/).some(t => w.some(x => t.startsWith(x)));

@@ -77,8 +77,50 @@
   // Todo cambio se guarda en el mes y la revisión se vuelve a calcular. Así «Deshacer» siempre funciona.
   const past = [], folds = new Set();
   const remake = () => { const c = aud.check; aud = Object.assign(audBuild(aud.rows, aud.key, aud.file), { kind: 'personal', check: c }); };
+  // «Volver al de antes» también devuelve los ahorros que se hayan movido
+  const snap = () => JSON.stringify({ m: fin().months, p: Object.entries(fin().pots || {}).map(([n, p]) => [n, p.balance]) });
+  const unsnap = b => { const o = JSON.parse(b); o.p.forEach(([n, v]) => { if (fin().pots[n]) potAdd(n, r2(v - fin().pots[n].balance)); }); fin().months = o.m; };
+
+  /* 30-12-2026: el saldo de Alfred y el del banco tienen que coincidir (como mucho, 5 € de diferencia).
+     «exp» es lo que Alfred cree que hay el día del extracto, con lo que el banco ya demuestra que salió. */
+  function saldo() {
+    const c = aud.check, key = aud.key, m = fin().months[key]; if (!c || c.bal == null || !c.date) return null;
+    const next = addMonths(key + '-01', 1), end = addDays(next, -1), cut = c.date < end ? c.date : end;
+    const bank = r2(c.bal - sum(aud.rows.filter(r => r.date > cut && !aud.spent.has(r)), r => r.amount));
+    const late = aud.outside.filter(r => r.date > aud.per.to && r.date <= cut);
+    const seen = new Set((m.audIds || []).concat(...aud.auto.map(a => a.items), aud.matched.map(x => x.i.ref.id)));
+    const tick = sinHacer(key).filter(x => seen.has(x.id));
+    const old = [m.bankAdj, m.bankLate]; delete m.bankAdj; delete m.bankLate;
+    let exp = santanderNow(key); m.bankAdj = old[0]; m.bankLate = old[1]; if (!old[0]) delete m.bankAdj; if (!old[1]) delete m.bankLate;
+    exp -= sum(tick, x => x.amount);
+    exp += sum(m.spends.concat(m.expenses).filter(x => x.date && x.date > cut), x => x.amount); // apuntado después del extracto
+    exp += sum(m.alloc.filter(a => a.done && a.done.date > cut && !noTransfer(a) && !seen.has(a.id)), a => xferAmt(key, a)) + sum((m.extra ? m.extra.items : []).filter(i => i.done && i.done.date > cut && !noExtraTick(i) && !seen.has(i.id)), i => i.amount);
+    const lateSum = r2(sum(late, r => r.amount)), first = !finKeys().some(k => k < key && fin().months[k].bankAdj);
+    const prev = aud.outside.filter(r => r.date < aud.per.from), open = r2(c.bal - sum(aud.rows, r => r.amount) + sum(prev, r => r.amount));
+    return { bank, cut, exp: r2(exp), tick, late, lateSum, adj: r2(bank - exp - lateSum), open: first ? open : null, big: prev.filter(r => Math.abs(r.amount) >= 50) };
+  }
+  function saldoHtml() {
+    const s = saldo(); if (!s) return '<div class="bk-h">Saldo del banco</div><p class="note">Este repaso no tiene el saldo. Suba otra vez el extracto y lo cuadro.</p>';
+    const why = [];
+    if (s.open) why.push('Antes de este mes ya había ' + money(s.open) + (s.big.length ? ', con ' + s.big.map(r => money(r.amount) + ' de «' + short(r.desc).slice(0, 70) + '» (' + fmtShort(r.date) + ')').join(' y ') : '') + '.');
+    if (s.late.length) why.push(s.late.length + (s.late.length === 1 ? ' movimiento es' : ' movimientos son') + ' de la semana siguiente: ' + signed(s.lateSum) + '.');
+    if (s.tick.length) why.push('Marco como hechas: ' + s.tick.map(x => x.name).join(', ') + '.');
+    if (s.open != null) why.push('Sin explicar: ' + signed(r2(s.adj - s.open)) + '.');
+    return '<div class="bk-h">Saldo del banco</div><div class="bk-q">' + line('Pone el banco', fmtShort(s.cut), money(s.bank)) + line('Salía en Alfred', '', money(s.exp)) + line('Lo ajusto', 'Al dar el mes por bueno', signed(r2(s.bank - s.exp))) + '<p class="note">' + esc(why.join(' ')) + '</p></div>';
+  }
+  // Deja Alfred igual que el banco
+  function cuadra() {
+    let s = saldo(); if (!s) return null;
+    const key = aud.key, m = fin().months[key];
+    s.tick.forEach(x => ACTIONS[x.list === 'extra' ? 'finTickX' : 'finTick']({ dataset: { key, id: x.id } }));
+    s = saldo();
+    m.bankAdj = { v: s.adj, bal: s.bank, date: s.cut }; if (!s.adj) delete m.bankAdj;
+    m.bankLate = s.late.map(r => ({ d: r.date, a: r.amount, t: r.desc })); if (!s.late.length) delete m.bankLate;
+    const p = fin().months[addMonths(key + '-01', -1).slice(0, 7)]; if (p) delete p.bankLate;
+    return s;
+  }
   function step(fn) {
-    const before = JSON.stringify(fin().months), err = fn();
+    const before = snap(), err = fn();
     if (err) { toast(err); return false; }
     past.push(before); if (past.length > 15) past.shift();
     menu = null; remake(); save(); render(); audWizShow(); return true;
@@ -86,11 +128,26 @@
   // Ajusta solo lo que no admite duda: el importe exacto del banco y su parte real de lo compartido
   let tuned = [];
   function tune() {
-    tuned = []; const before = JSON.stringify(fin().months), m = fin().months[aud.key], kept = m.audSame || [];
+    tuned = []; const before = snap(), m = fin().months[aud.key], kept = m.audSame || [];
     const set = (ref, name, raw, back) => { const was = ref.amount; setAmount(ref, raw); if (back) ref.back = back.map(b => Object.assign({ id: uid() }, b)); tuned.push([name, was, ref.amount]); };
     aud.fixes.filter(x => !x.del).forEach(x => set(x.ref, x.name, x.raw, x.back));
     // Repetido en Alfred y una sola vez en el banco: se quita el que sobra
     aud.fixes.filter(x => x.del).forEach(x => { m.expenses = m.expenses.filter(e => e !== x.ref); tuned.push([x.name, x.ref.amount, 0, true]); });
+    // El sueldo y la paga extra, al céntimo
+    aud.inOk.forEach(({ r, name }) => {
+      const x = name === 'Sueldo', was = x ? m.salary : m.extra.income; if (Math.abs(was - r.amount) < 0.005) return;
+      if (x) put(m, r.amount, null, 'salary', 'salaryFormula'); else m.extra.income = r.amount;
+      tuned.push([name, was, r.amount, false, true]);
+    });
+    // Un traspaso a los ahorros: manda lo que salió del banco. La diferencia va al apartado más grande
+    aud.auto.filter(a => /^Traspaso a sus ahorros/.test(a.txt)).forEach(a => {
+      const l = a.items.filter(id => !(m.audIds || []).includes(id) && aud.auto.filter(y => y.items.includes(id)).length === 1).map(id => { const al = m.alloc.find(x => x.id === id); return al ? { ref: al, list: 'alloc', v: xferAmt(aud.key, al) } : { ref: m.extra.items.find(x => x.id === id), list: 'extra' }; }).filter(x => x.ref);
+      if (!l.length || l.length !== a.items.length) return;
+      l.forEach(x => { if (x.v == null) x.v = x.ref.amount; });
+      const real = r2(-sum(a.rows, r => r.amount)), d = r2(real - sum(l, x => x.v)), big = l.sort((x, y) => y.v - x.v)[0];
+      if (Math.abs(d) < 0.5 || Math.abs(d) > real / 2 || big.v + d <= 0) return;
+      set(big.ref, big.ref.name, txt(r2(big.ref.amount + d))); cuadraHecho(aud.key, big.ref, big.list);
+    });
     const one = (i, abs) => {
       const x = i.ref; if (kept.includes('t' + x.id) || i.src === 'extra' || i.src === 'reparto') return;
       const d = r2(abs - sum(x.back || [], b => b.amount)); // lo suyo, sin los Bizum
@@ -126,13 +183,14 @@
     let h = ring() + '<h2>' + (todo ? (todo === 1 ? 'Queda 1 cosa' : 'Quedan ' + todo + ' cosas') : 'Todo resuelto') + '</h2>';
     if (c && c.can) h += '<p class="note">' + (c.ok === c.can ? 'He leído bien el extracto: cada línea cuadra con el saldo del banco.' : '<span class="neg">Ojo: ' + (c.can - c.ok) + ' líneas del extracto no cuadran con el saldo.</span>') + '</p>';
     if (tuned.length) { const k = tuned.filter(t => t[3]).length, c2 = tuned.length - k; h += '<p class="note">' + [c2 ? 'He corregido ' + c2 + (c2 === 1 ? ' importe' : ' importes') : '', k ? (c2 ? 'he' : 'He') + ' quitado ' + k + (k === 1 ? ' apunte repetido' : ' apuntes repetidos') : ''].filter(Boolean).join(' y ') + '. Lo tiene en «Corregido solo».</p>'; }
+    h += saldoHtml();
     if (aud.misread.length) h += '<div class="bk-aviso"><b>Hay ' + aud.misread.length + ' apuntes que sobran</b><span>Los creó el repaso al leer mal el extracto. Suman ' + money(sum(aud.misread, x => x.s.amount)) + '.</span>' + aud.misread.map(x => '<small>' + esc(short(String(x.s.note || x.s.desc).replace(/^.*Fecha valor: \S+ · /, ''))) + ' · ' + money(x.s.amount) + '</small>').join('') + btn('bkClean', '', 'Quitarlos') + '</div>';
     if (aud.fixes.length) h += '<div class="bk-h">Le propongo corregir</div>' + aud.fixes.map((x, i) => '<div class="bk-q">' + line(x.name, x.why, x.del ? 'Quitar ' + money(x.ref.amount) : money(x.ref.amount) + ' → ' + money(x.to)) + '<div class="bk-chips">' + mini('bkFix', i, x.del ? 'Quitar' : 'Corregir', true) + mini('bkSame', i, 'Dejarlo igual') + '</div></div>').join('');
     if (aud.doubts.length) h += '<div class="bk-h">¿Es lo mismo?</div>' + aud.doubts.map((x, i) => '<div class="bk-q">' + line(short(x.o.desc), fmtShort(x.o.date) + ' · Alfred: ' + x.i.name + ', ' + money(x.i.amount), money(x.o.abs)) + '<div class="bk-chips">' + mini('bkYes', i, 'Sí', true) + mini('bkNo', i, 'No, elegir otro') + '</div></div>').join('');
     if (aud.missing.length) h += '<div class="bk-h">Sin apuntar</div>' + aud.missing.map((o, i) => '<div class="bk-q">' + line(short(o.desc), fmtShort(o.date), money(o.abs)) + '<div class="bk-chips">' + mini('bkEdit', i, 'Elegir gasto', true) + mini('bkSkip', i, 'No es gasto mío') + '</div></div>').join('');
     if (dudas.length) h += '<div class="bk-h">Para que lo sepa</div>' + dudas.map(a => '<div class="bk-q">' + line(a.txt, a.duda, net(a.rows)) + '<div class="bk-chips">' + mini('bkSeen', aud.auto.indexOf(a), 'Entendido', true) + '</div></div>').join('');
     h += '<div class="bk-res">';
-    if (tuned.length) h += sect('tune', 'Corregido solo', tuned.length, tuned.map(t => line(t[0], t[3] ? 'Estaba dos veces y el banco solo muestra un pago' : '', t[3] ? '−' + money(t[1]) : money(t[1]) + ' → ' + money(t[2]))).join('') + '<p class="note">Diferencia: ' + signed(r2(sum(tuned, t => t[1] - t[2]))) + '. Va a lo que le queda este mes y, el día 1, a fijos y variables del siguiente.</p>');
+    if (tuned.length) h += sect('tune', 'Corregido solo', tuned.length, tuned.map(t => line(t[0], t[3] ? 'Estaba dos veces y el banco solo muestra un pago' : '', t[3] ? '−' + money(t[1]) : money(t[1]) + ' → ' + money(t[2]))).join('') + '<p class="note">Diferencia: ' + signed(r2(sum(tuned, t => (t[4] ? t[2] - t[1] : t[1] - t[2])))) + '. Va a lo que le queda este mes y, el día 1, a fijos y variables del siguiente.</p>');
     if (ok.length || aud.matched.length) h += sect('ok', 'Resuelto solo', ok.length + aud.matched.length,
       ok.map(a => '<div class="bk-q">' + line(a.txt, a.rows.length > 5 ? a.rows.length + ' movimientos' : a.rows.map(r => short(r.desc) + ' ' + signed(r.amount)).join(' · '), net(a.rows)) + (a.lost ? '<p class="note warn-note">No encuentro en Alfred ' + esc(a.lost.join(', ')) + '.</p>' : '') + '<div class="bk-chips">' + mini('bkWrong', aud.auto.indexOf(a), 'No es así') + '</div></div>').join('') +
       aud.matched.map((x, i) => line(x.i.name, short(x.o.desc), money(x.o.abs), mini('bkMatched', i, 'Cambiar'))).join(''));
@@ -163,14 +221,15 @@
     },
     bkSame(el) { const x = aud.fixes[el.dataset.i]; if (x) step(() => { const m = fin().months[aud.key]; (m.audSame = m.audSame || []).push(x.id); }); },
     bkClean() { step(() => { aud.misread.forEach(x => { x.m[x.l] = x.m[x.l].filter(s => s !== x.s); }); }); toast('Quitados'); },
-    bkUndo() { const b = past.pop(); if (!b) return; fin().months = JSON.parse(b); menu = null; if (!past.length) tuned = []; remake(); save(); render(); audWizShow(); toast('Deshecho'); },
+    bkUndo() { const b = past.pop(); if (!b) return; unsnap(b); menu = null; if (!past.length) tuned = []; remake(); save(); render(); audWizShow(); toast('Deshecho'); },
     bkEnd() {
       const m = fin().months[aud.key];
       if (audSol && audSol.key === aud.key && m.extra) Object.entries(audSol.parts).forEach(([n, p]) => { const i = m.extra.items.find(x => plain(x.name).trim() === plain(n).trim()); if (i) i.parts = p; });
       // Lo explicado queda anotado: si sube otra vez el mismo extracto, no vuelve a salir
       aud.auto.forEach(g => { g.rows.forEach(r => (r.amount < 0 ? mark(r) : (m.audIns = m.audIns || []).push(rowKey(r)))); (m.audIds = m.audIds || []).push(...g.items); if (g.pz) (m.audPz = m.audPz || []).push(...g.pz); });
       aud.matched.forEach(x => { mark(x.o, x.i.ref.id); if (x.i.src === 'lista') repLearn(x.o.desc, x.i.name); });
-      audDone(aud.key); repBorra(); aud = null; audSol = null; past.length = 0; closeModal(); save(); render(); toast('Mes dado por bueno');
+      const s = cuadra();
+      audDone(aud.key); repBorra(); aud = null; audSol = null; past.length = 0; closeModal(); save(); render(); toast(s ? 'Mes dado por bueno. Cuadra con el banco' : 'Mes dado por bueno');
     }
   });
   document.addEventListener('toggle', e => { const id = e.target.dataset && e.target.dataset.bkf; if (id) { if (e.target.open) folds.add(id); else folds.delete(id); } }, true);

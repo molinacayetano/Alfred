@@ -135,7 +135,7 @@ const plusChips = (field2, list, cur) => '<div class="chips">' + list.map(([v, l
 const QUESTIONS = [
   ['¿Cuánto me queda esta semana?', /queda|semana|finde/i, () => { const w = findWeek(today()); if (!w) return 'Falta crear el mes en Finanzas.'; const r = weekRows(fin().months[w.key])[w.i]; return 'Le quedan ' + money(r.left) + ' de ' + money(r.available) + '.'; }],
   ['¿En qué he gastado?', /gastad|en qu[eé]/i, () => { const w = findWeek(today()); const l = w ? byCat(fin().months[w.key].spends.filter(s => s.week === w.i)) : []; return l.length ? 'Esta semana: ' + l.map(x => x[0] + ' ' + money(x[1])).join(', ') + '.' : 'Nada apuntado esta semana.'; }],
-  ['¿Cuánto debería haber en Santander?', /santander|banco/i, () => { const k = selKey(); return k ? 'Debería haber ' + money(santanderNow(mesBanco(k))) + '.' : 'Falta crear el mes.'; }],
+  ['¿Cuánto debería haber en Santander?', /santander|banco/i, () => { const k = selKey(); return k ? 'Debería haber ' + money(santanderHoy(k)) + '.' : 'Falta crear el mes.'; }],
   ['¿Cuánto tengo en Amazon?', /amazon/i, () => { const p = fin().pots.Amazon; return p ? 'En Amazon hay ' + money(p.balance) + '.' : 'No tengo ese saldo.'; }],
   ['¿Qué tengo pendiente?', /pendiente/i, () => { const l = S.tasks.filter(x => !x.done).sort(taskSort).slice(0, 8); return l.length ? 'Pendiente: ' + l.map(x => x.text).join(', ') + '.' : 'Nada pendiente.'; }]
 ];

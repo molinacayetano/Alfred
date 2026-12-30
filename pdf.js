@@ -353,7 +353,8 @@ function pdfStatement(pages) {
     return [r.date, r.desc, Math.round(v * 100) / 100];
   });
   const can = recs.filter((r, i) => step(i, dir) != null).length;
-  out.check = { seen: recs.length, can, ok: hits(dir) }; // cuántas líneas cuadran con el saldo
+  const fin1 = recs[dir === 1 ? 0 : recs.length - 1], date = recs.map(r => r.date).sort().pop();
+  out.check = { seen: recs.length, can, ok: hits(dir), bal: can && hits(dir) === can && fin1.bal != null ? fin1.bal : null, date }; // cuántas líneas cuadran con el saldo
   return out;
 }
 async function parsePdf(buf) {

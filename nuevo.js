@@ -143,7 +143,7 @@
   finHub = function (key) {
     const l = fin().loan, t = trInfo(), now = findWeek(today()), week = now && now.key === key ? weekRows(fin().months[key])[now.i] : null;
     const cards = [
-      ['💶 Santander · debería haber', money(santanderNow(mesBanco(key))), week ? 'Esta semana quedan ' + money(week.left) : monthLabel(key), 'linear-gradient(135deg,#2c4db5,#6d93f5)'],
+      ['💶 Santander · debería haber', money(santanderHoy(key)), week ? 'Esta semana quedan ' + money(week.left) : monthLabel(key), 'linear-gradient(135deg,#2c4db5,#6d93f5)'],
       ['🚗 Préstamo pendiente', l.left == null ? '—' : money(l.left), l.payment ? 'Cuota ' + money(l.payment) : '', 'linear-gradient(135deg,#6a2a9e,#c15fbd)'],
       ['🏦 Trade Republic', t ? money(t.total) : '—', 'En sus huchas', 'linear-gradient(135deg,#0a5e50,#27b392)'],
       ['📈 Inversión y jubilación', invC().data ? invMoney(invC().data.total) : invC().informe ? money(invC().informe.value) : '—', invC().data || invC().informe ? 'eToro' : 'Conectar eToro', 'linear-gradient(135deg,#8a4b12,#e3a13b)']
