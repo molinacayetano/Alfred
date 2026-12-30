@@ -106,7 +106,7 @@
     });
     if (tuned.length) { past.push(before); remake(); save(); render(); }
   }
-  audWizStart = function () { past.length = 0; folds.clear(); shown = 0; menu = null; remake(); tune(); audWizShow(); };
+  audWizStart = function () { Object.values(fin().months).forEach(desglosa); past.length = 0; folds.clear(); shown = 0; menu = null; remake(); tune(); audWizShow(); };
   const line = (label, sub, amt, more) => '<div class="row"><span class="label">' + esc(label) + (sub ? '<small class="sub">' + esc(sub) + '</small>' : '') + '</span><span class="meta">' + amt + '</span>' + (more || '') + '</div>';
   const mini = (act, i, label, on) => '<button type="button" class="bk-chip' + (on ? ' on' : '') + '" data-act="' + act + '" data-i="' + i + '">' + label + '</button>';
   const sect = (id, title, n, body) => '<details class="bk-g" data-bkf="' + id + '"' + (folds.has(id) ? ' open' : '') + '><summary><span>' + title + '</span><small>' + n + '</small></summary><div class="bk-in">' + body + '</div></details>';
@@ -151,7 +151,7 @@
     bkYes(el) { const x = aud.doubts[el.dataset.i]; if (x) step(() => mark(x.o, x.i.ref.id)); },
     bkSkip(el) { const o = aud.missing[el.dataset.i]; if (o) step(() => mark(o)); },
     bkOther(el) { const i = audVerdict(aud).only[el.dataset.i]; if (i) step(() => { i.ref.otra = true; }); },
-    bkSeen(el) { const a = aud.auto[el.dataset.i]; if (a) step(() => { const m = fin().months[aud.key]; a.rows.forEach(r => (r.amount < 0 ? mark(r) : (m.audIns = m.audIns || []).push(rowKey(r)))); (m.audIds = m.audIds || []).push(...a.items); }); },
+    bkSeen(el) { const a = aud.auto[el.dataset.i]; if (a) step(() => { const m = fin().months[aud.key]; a.rows.forEach(r => (r.amount < 0 ? mark(r) : (m.audIns = m.audIns || []).push(rowKey(r)))); (m.audIds = m.audIds || []).push(...a.items); if (a.pz) (m.audPz = m.audPz || []).push(...a.pz); }); },
     bkWrong(el) { const a = aud.auto[el.dataset.i]; if (a) step(() => { const m = fin().months[aud.key]; (m.audNo = m.audNo || []).push(...a.rows.map(rowKey)); }); },
     bkFix(el) {
       const x = aud.fixes[el.dataset.i]; if (!x) return;
@@ -168,7 +168,7 @@
       const m = fin().months[aud.key];
       if (audSol && audSol.key === aud.key && m.extra) Object.entries(audSol.parts).forEach(([n, p]) => { const i = m.extra.items.find(x => plain(x.name).trim() === plain(n).trim()); if (i) i.parts = p; });
       // Lo explicado queda anotado: si sube otra vez el mismo extracto, no vuelve a salir
-      aud.auto.forEach(g => { g.rows.forEach(r => (r.amount < 0 ? mark(r) : (m.audIns = m.audIns || []).push(rowKey(r)))); (m.audIds = m.audIds || []).push(...g.items); });
+      aud.auto.forEach(g => { g.rows.forEach(r => (r.amount < 0 ? mark(r) : (m.audIns = m.audIns || []).push(rowKey(r)))); (m.audIds = m.audIds || []).push(...g.items); if (g.pz) (m.audPz = m.audPz || []).push(...g.pz); });
       aud.matched.forEach(x => { mark(x.o, x.i.ref.id); if (x.i.src === 'lista') repLearn(x.o.desc, x.i.name); });
       audDone(aud.key); repBorra(); aud = null; audSol = null; past.length = 0; closeModal(); save(); render(); toast('Mes dado por bueno');
     }
@@ -192,10 +192,12 @@
   function catalog(kind) {
     const m = fin().months[aud.key], ids = m.audIds || [], out = [];
     const taken = new Map(aud.matched.filter(x => !menu || x !== menu.match).concat(aud.doubts.filter(x => x.ok && x.seen)).map(x => [x.i.ref, x.o.desc || money(x.o.abs)]));
+    const cut = (pre, ref, name, group, list) => (list.length ? list : repPieces(ref)).forEach((p, n) => out.push({ v: pre + ':' + ref.id + '#' + n, pre, ref, name: p[0] || name + ' · ' + txt(p[1]), amt: p[1], full: p[2] || p[1], group, piece: true, sub: name + (p[2] && p[2] !== p[1] ? ' · su parte de ' + money(p[2]) : '') }));
     const add = (pre, ref, name, sub, group) => {
       if (!(ref.amount > 0 || back(ref) > 0)) return;
       const t = taken.get(ref);
       out.push({ v: pre + ':' + ref.id, pre, ref, name, group, sub: [sub, t ? 'ya cuadra con «' + t + '»' : ids.includes(ref.id) ? 'ya unido en otra revisión' : ''].filter(Boolean).join(' · ') });
+      if (pre === 's' || pre === 'e') cut(pre, ref, name, group, []);
     };
     m.weeks.forEach((start, i) => m.spends.filter(s => s.week === i).sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).forEach(s =>
       add('s', s, s.note && !/^[\d\s.,+*\/()\-]*$/.test(s.note) ? s.note : s.cat || 'Gasto', [s.date ? dia(s.date) : '', s.cat].filter(Boolean).join(' · '), 'w' + i)));
@@ -204,7 +206,7 @@
     const xk = extraKey();
     if (xk) fin().months[xk].extra.items.forEach(i => {
       add('x', i, i.name, destOf(i) || '', 'extra');
-      (i.parts || (audSol && audSol.key === xk && Object.entries(audSol.parts).filter(x => plain(x[0]).trim() === plain(i.name).trim()).map(x => x[1])[0]) || []).forEach((p, n) => out.push({ v: 'x:' + i.id + '#' + n, pre: 'x', ref: i, name: p[0], amt: p[1], full: p[2] || p[1], group: 'extra', piece: true, sub: i.name + (p[2] ? ' · su parte de ' + money(p[2]) : '') }));
+      cut('x', i, i.name, 'extra', i.parts || (audSol && audSol.key === xk && Object.entries(audSol.parts).filter(x => plain(x[0]).trim() === plain(i.name).trim()).map(x => x[1])[0]) || []);
     });
     m.alloc.forEach(a => add('a', a, a.name, '', 'alloc'));
     return out;

@@ -21,6 +21,23 @@ function repSubset(list, target, tol, max, first, unique) {
   }
   return null;
 }
+/* Los importes sueltos de un gasto: los cachos escritos a mano o, si no hay, los sumandos de su suma («35,95+12-6»).
+   Cada uno: [nombre, lo suyo, precio entero, Bizum restados]. El nombre sale de lo que puso al sumar. */
+function repPieces(it) {
+  if (it.parts && it.parts.length) return it.parts;
+  const de = (it.de || []).slice(), out = [];
+  const f = it.formula ? String(it.formula).replace(/\s/g, '') : '';
+  if (f && !/[()]/.test(f)) {
+    (f.replace(/^=/, '').match(/[+-]?[^+-]+/g) || []).forEach(t => {
+      const v = r2(evalAmt(t.replace(/^\+/, ''))), last = out[out.length - 1]; if (isNaN(v)) return;
+      const j = de.findIndex(d => Math.abs(d.a - v) < 0.006), n = j < 0 ? '' : de.splice(j, 1)[0].n;
+      if (v < 0) { if (last) { last[1] = r2(last[1] + v); last[3] = (last[3] || []).concat(-v); } return; }
+      const div = t.match(/^\+?([\d.,]+)\/\d+$/), full = div ? parseNum(div[1]) : v;
+      if (v > 0) out.push([n, v, full]);
+    });
+  } else if (de.length && Math.abs(sum(de, d => d.a) - it.amount) < 0.011) de.filter(d => d.a > 0).forEach(d => out.push([d.n, d.a]));
+  return out.length > 1 || (out.length && out[0][3]) ? out : [];
+}
 const repShop = r => plain(r.desc).replace(/^(compra bizum|compra internet en|compra|pago movil en|bizum a favor de|bizum de)\s+/, '').split(/[\s,*.]+/).filter(w => !/\d/.test(w)).slice(0, 2).join(' ');
 
 /* Gastos compartidos fijos. fin().comp = [{ item: 'Claude', bank: 'claude', n: 3, who: [['Nombre', 1]] }]
@@ -67,7 +84,12 @@ function repLearn(desc, name) {
   f.aprende = f.aprende || {}; const l = f.aprende[k] = f.aprende[k] || [];
   if (!l.includes(n)) { l.push(n); if (l.length > 3) l.shift(); }
 }
+// Con los importes sueltos y sin ellos: se queda con el camino que deja menos cosas sin explicar
 function repasoSolve(rows, key) {
+  const a = repasoTry(rows, key, true), b = repasoTry(rows, key, false);
+  return a.left <= b.left ? a : b;
+}
+function repasoTry(rows, key, loose) {
   const m = fin().months[key], done = new Set(), ids = new Set(m.audIds || []), auto = [];
   const items = [];
   const add = (pre, ref, name, amt, week, kind) => { if (amt > 0 && !ids.has(ref.id)) items.push({ pre, ref, name, amt: r2(amt), week, kind }); };
@@ -144,19 +166,31 @@ function repasoSolve(rows, key) {
     if (i) take([o], i.name + ': suyos ' + money(v) + ' de ' + money(-o.amount), [i]);
   });
   // Regalos por cachos: un pago puede ser uno o varios trozos, con o sin el Bizum de quien puso su parte
-  const pieces = []; (m.extra ? m.extra.items : []).forEach(i => (i.parts || []).forEach((p, n) => pieces.push({ amt: p[2] || p[1], name: p[0], of: { ref: i, name: i.name }, used: (m.audPz || []).includes(i.id + '#' + n) })));
+  const pieces = [];
+  (m.extra ? m.extra.items.filter(i => !extraPot(i)) : []).concat(m.expenses, m.spends).filter(i => (m.audPz || []).some(z => z.startsWith(i.id + '#')) || !ids.has(i.id) || i.dest || /regal/i.test(i.name || '')).forEach(i => (loose || (i.parts && i.parts.length) ? repPieces(i) : []).forEach((p, n) =>
+    pieces.push({ amt: p[2] || p[1], net: p[1], less: p[3] || [], id: i.id + '#' + n, name: p[0], week: i.week, of: { ref: i, name: i.name || i.note || i.cat || 'Gasto' }, used: (m.audPz || []).includes(i.id + '#' + n) })));
   // Primero lo más seguro (un trozo exacto), después con Bizum y al final sumas de varios trozos
   const isShop = r => /^(compra|pago)/i.test(r.desc);
   const plainPay = r => r.amount < -7 && inside(r) && !moved(r) && !free().some(i => Math.abs(i.amt + r.amount) < 0.021);
-  const give = (rs, h) => { h.forEach(p => { p.used = true; }); take(rs, h.map(p => p.of.name + ': ' + p.name).join(' · '), [...new Set(h.map(p => p.of))]); };
+  const give = (rs, h, more) => {
+    if (rs.some(isNo)) return;
+    // Los Bizum que ya restó en la suma («91,39-30-30»)
+    [].concat(...h.map(p => p.less)).forEach(v => { const b = left(r => r.amount > 0 && /bizum/i.test(r.desc) && !isBack(r) && !rs.includes(r) && Math.abs(r.amount - v) < 0.011 && Math.abs(diffDays(rs[0].date, r.date)) <= 20)[0]; if (b) rs.push(b); });
+    h.forEach(p => { p.used = true; }); take(rs, h.map(p => p.of.name + ': ' + (p.name || money(p.amt))).join(' · ') + (more || ''), [...new Set(h.map(p => p.of))]);
+    auto[auto.length - 1].pz = h.map(p => p.id);
+  };
   const open1 = () => pieces.filter(p => !p.used);
   const only1 = (l, hint) => { if (l.length > 1) l = l.filter(p => audOverlap(hint, p.of.name) || audOverlap(hint, p.name)); return l.length === 1 ? l : null; };
-  const pass = fn => { if (open1().length) left(plainPay).forEach(o => { const x = fn(o); if (x) give(x[0], x[1]); }); };
-  pass(o => { const h = only1(open1().filter(p => Math.abs(p.amt + o.amount) < 0.011), o.desc); return h && [[o], h]; });
-  pass(o => { const h = only1(open1().filter(p => audOverlap(o.desc, p.name) && Math.abs(p.amt + o.amount) <= 0.5), ''); return h && [[o], h]; });
+  const pass = fn => { if (open1().length) left(plainPay).forEach(o => { const x = fn(o); if (x) give(x[0], x[1], x[2]); }); };
+  const inWeek = (p, o) => p.week == null || (o.date >= m.weeks[p.week] && o.date <= addDays(m.weeks[p.week], 9));
+  pass(o => { const h = only1(open1().filter(p => inWeek(p, o) && Math.abs(p.amt + o.amount) < 0.011), o.desc); return h && [[o], h]; });
+  pass(o => { const h = only1(open1().filter(p => p.name && inWeek(p, o) && audOverlap(o.desc, p.name) && Math.abs(p.amt + o.amount) <= 0.5), ''); return h && [[o], h]; });
   pass(o => { if (!isShop(o)) return null; for (const b of left(r => r.amount > 7 && /bizum/i.test(r.desc) && !isBack(r) && Math.abs(diffDays(o.date, r.date)) <= 12)) { const h = only1(open1().filter(p => Math.abs(p.amt - (-o.amount - b.amount)) <= 0.06), b.desc); if (h) return [[o, b], h]; } return null; });
-  pass(o => { if (!isShop(o)) return null; for (const g of new Set(open1().map(p => p.of))) { const h = repSubset(open1().filter(p => p.of === g), -o.amount, 0.021, 5); if (h) return [[o], h]; } return null; });
-  pass(o => { const h = isShop(o) && repSubset(open1(), -o.amount, 0.011, 4, false, true); return h && [[o], h]; });
+  pass(o => { if (!isShop(o)) return null; for (const g of new Set(open1().map(p => p.of.ref))) { const h = repSubset(open1().filter(p => p.of.ref === g), -o.amount, 0.021, 5); if (h) return [[o], h]; } return null; });
+  pass(o => { const h = isShop(o) && repSubset(open1().filter(p => p.name), -o.amount, 0.011, 4, false, true); return h && [[o], h]; });
+  // Importe parecido: vale si solo hay una compra y un trozo de regalo que se parezcan
+  const like = (p, o) => p.week == null && p.amt > 7 && /regal/i.test(p.of.name + ' ' + (destOf(p.of.ref) || '')) && Math.abs(p.amt + o.amount) <= Math.max(0.5, p.amt * 0.02);
+  pass(o => { if (!isShop(o)) return null; const h = open1().filter(p => like(p, o)); return h.length === 1 && left(plainPay).filter(r => isShop(r) && like(h[0], r)).length === 1 ? [[o], h, ' (apuntó ' + money(h[0].amt) + ', el banco ' + money(-o.amount) + ')'] : null; });
   // Jubilación va a eToro, y la mentoría sale del apartado de Amazon
   left(r => r.amount < 0 && inside(r) && /etoro/i.test(r.desc)).forEach(o => { const i = free().find(x => /jubil/i.test(x.name) && Math.abs(x.amt + o.amount) < 1); if (i) take([o], 'Jubilación en eToro', [i]); });
   m.alloc.filter(x => x.amount - xferAmt(key, x) > 1).forEach(x => { const o = left(r => inside(r) && isShop(r) && Math.abs(-r.amount - (x.amount - xferAmt(key, x))) < 1)[0]; if (o) take([o], 'Mentoría, sale de «' + x.name + '»'); });
@@ -166,6 +200,16 @@ function repasoSolve(rows, key) {
   const all = outT.length > 1 && repSubset(pots(), -sum(outT, r => r.amount), 0.5, 8, true);
   if (all) take(outT, 'Traspaso a sus ahorros', all);
   else outT.forEach(o => { const h = repSubset(pots(), -o.amount, 0.5, 5); if (h) take([o], 'Traspaso a sus ahorros', h); });
+  // El concepto nombra sus propios apartados («Viajes, Amz, Coche»): es dinero suyo, aunque no cuadre al céntimo
+  // Vale aunque el apartado ya estuviera unido en otra revisión
+  const mine = m.alloc.filter(a => !isWeekly(a) && !noTransfer(a)).map(a => ({ pre: 'a', ref: a, name: a.name, amt: xferAmt(key, a) })).concat((m.extra ? m.extra.items : []).filter(i => extraPot(i)).map(i => ({ pre: 'x', ref: i, name: i.name, amt: i.amount }))).filter(i => i.amt > 0);
+  left(r => r.amount < 0 && moved(r) && inside(r)).forEach(o => {
+    const c = plain(o.desc).split(/concepto:?\s*/)[1]; if (!c) return;
+    const w = c.split(/[^a-z0-9]+/).map(x => x === 'amz' ? 'amazon' : x).filter(x => x.length > 3), pool = mine.filter(i => w.some(x => plain(i.name).includes(x)));
+    if (!pool.length || w.filter(x => pool.some(i => plain(i.name).includes(x))).length < Math.min(2, w.length)) return;
+    const sin = pool.filter(i => !ids.has(i.ref.id)), h = repSubset(pool, -o.amount, 0.5, 6, true) || (sin.length ? sin : pool), t = r2(sum(h, i => i.amt));
+    take([o], 'Traspaso a sus ahorros' + (Math.abs(t + o.amount) > 0.5 ? ' (tiene apuntados ' + money(t) + ')' : ''), h);
+  });
   // 5. Lo fijo que comparte: el banco cobra el total y en Alfred está su parte
   free().filter(i => i.pre === 'e' && i.kind === 'fijo').forEach(i => {
     const w = plain(i.name).split(/[^a-z0-9]+/).filter(x => x.length >= 5), hit = r => plain(r.desc).split(/[^a-z0-9]+/).some(t => w.some(x => t.startsWith(x)));
@@ -227,7 +271,9 @@ function repasoSolve(rows, key) {
     take([].concat(...h.map(p => p.rows)), i.name + (h.some(p => p.half) ? ', menos lo que le pagaron' : ''), [i]);
   });
   // 10. El concepto nombra el regalo
-  const gifts = () => free().filter(i => i.pre === 'x' && !extraPot(i.ref) && /regal/i.test(i.name + ' ' + (destOf(i.ref) || '')));
+  // De un regalo a medio explicar solo cuentan los trozos que faltan
+  const isGift = i => i.pre === 'x' && !extraPot(i.ref) && /regal/i.test(i.name + ' ' + (destOf(i.ref) || ''));
+  const gifts = () => free().filter(isGift).concat(items.filter(i => isGift(i) && ids.has(i.ref.id)).map(i => Object.assign({}, i, { amt: r2(sum(pieces.filter(p => !p.used && p.of.ref === i.ref), p => p.net)) })).filter(i => i.amt > 0.5));
   // 11. Los regalos juntos: compras sin dueño menos los Bizum sin dueño
   if (gifts().length > 1) {
     const g = gifts(), a0 = addDays(per.from, -10), inG = r => r.date >= a0 && r.date <= per.to; // los regalos se compran unos días antes
@@ -249,17 +295,21 @@ function repasoSolve(rows, key) {
     });
     if (best && buys.length > 1) take(all.filter(r => !best.out.includes(r)), 'Regalos: compras menos Bizum. Tiene apuntados ' + money(best.goal) + (best.skip ? '; no veo «' + best.skip.name + '»' : ''), g.filter(i => i !== best.skip));
   }
+  // Lo que quede y sea igual que un solo importe de un regalo, es de ese regalo
+  if (!loose) (m.extra ? m.extra.items : []).filter(i => isGift({ pre: 'x', ref: i, name: i.name })).forEach(i => repPieces(i).forEach((p, n) => { if (!pieces.some(x => x.id === i.id + '#' + n)) pieces.push({ amt: p[2] || p[1], net: p[1], less: p[3] || [], id: i.id + '#' + n, name: p[0], of: { ref: i, name: i.name }, used: (m.audPz || []).includes(i.id + '#' + n) }); }));
+  pass(o => { const h = isShop(o) && only1(open1().filter(p => inWeek(p, o) && Math.abs(p.amt + o.amount) < 0.011), o.desc); return h && [[o], h]; });
   // El resto de ese ticket: si solo queda un regalo sin pagos, es suyo
   if (other) {
     const g = gifts().filter(i => i.amt >= other.rest - 0.5), one = g.length === 1 ? g[0] : null;
     other.g.txt += '. Los otros ' + money(other.rest) + ' del ticket: ' + (one ? '«' + one.name + '»' : 'no son de casa');
     if (one) { ids.add(one.ref.id); other.g.items.push(one.ref.id); auto.forEach(x => { x.txt = x.txt.replace('; no veo «' + one.name + '»', ''); }); }
   }
-  return { auto, done, ids: [...ids] };
+  const loosen = free().filter(i => i.pre !== 'a'), amts = loosen.map(i => i.amt), pend = left(r => r.amount < 0 && inside(r)).filter(r => { const j = amts.findIndex(v => Math.abs(v + r.amount) < 0.11); if (j < 0) return true; amts.splice(j, 1); return false; });
+  return { auto, done, ids: [...ids], left: pend.length + amts.length };
 }
 
 /* ---------- Regalos y destinos por cachos ---------- */
-const partsText = i => (i.parts || []).map(p => p[0] + ' ' + amtText(p[1])).join('\n');
+const partsText = i => repPieces(i).map(p => (p[0] || 'Sin nombre') + ' ' + amtText(p[1])).join('\n');
 ACTIONS.finParts = el => {
   const it = fin().months[el.dataset.key].extra.items.find(x => x.id === el.dataset.id); if (!it) return;
   openModal('Cachos de «' + it.name + '»', '<p class="note">Una línea por cosa: el nombre y, al final, lo que paga usted. Si es a medias, escriba 35,95/3. El total se suma solo.</p><textarea class="input" name="cachos" rows="7" placeholder="Camisa 12,50">' + esc(partsText(it)) + '</textarea>', fd => {

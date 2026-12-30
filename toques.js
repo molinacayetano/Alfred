@@ -93,3 +93,6 @@
   };
   render();
 })();
+
+// Casillas de la hoja con varios gastos: cada uno por separado
+if (Object.values(fin().months).reduce((n, m) => n + desglosa(m), 0)) { save(); render(); }

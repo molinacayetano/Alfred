@@ -105,6 +105,33 @@ function hojaLocal(m, weeks) {
   return slots;
 }
 
+/* 30-12-2026: «Cena viernes 23,2, Cerveza 3,5» en una casilla son dos gastos, no uno de 26,70.
+   Solo se separa si el motivo se puede volver a escribir igual: así la hoja no cambia. */
+function hojaPartes(note, amount, terms) {
+  const l = String(note || '').split(/,\s+/).map(x => x.match(/^(.*\S)\s+(\d+(?:,\d+)?)$/));
+  if (l.length < 2 || l.some(x => !x)) return null;
+  const out = l.map(x => ({ label: x[1], amount: r2(Number(x[2].replace(',', '.'))) }));
+  if (Math.abs(sum(out, x => x.amount) - amount) > 0.011) return null;
+  if (terms && terms.length > 1 && terms.map(r2).join() !== out.map(x => x.amount).join()) return null;
+  if (out.map(x => x.label + ' ' + String(x.amount).replace('.', ',')).join(', ') !== note) return null;
+  return out;
+}
+const ponMotivo = (x, label) => { if (fin().cats.includes(label)) { x.cat = label; x.note = ''; } else { x.note = label; if (!x.cat) x.cat = guessCat(label); } };
+function desglosa(m) {
+  let n = 0;
+  m.spends = [].concat(...m.spends.map(s => {
+    const p = !(s.back || []).length && hojaPartes(s.note, s.amount, s.formula && hojaTerms(s.formula)); if (!p) return [s];
+    n++;
+    const marks = ['audIds'].filter(k => (m[k] || []).includes(s.id)), cat = s.cat;
+    return p.map((x, i) => {
+      const o = i ? Object.assign({}, s, { id: uid() }) : s; if (i) marks.forEach(k => m[k].push(o.id));
+      delete o.formula; o.amount = x.amount; o.cat = ''; ponMotivo(o, x.label); if (!o.cat) o.cat = cat || '';
+      return o;
+    });
+  }));
+  return n;
+}
+
 /* ---------- Traer un cambio de la hoja ---------- */
 function hojaPull(m, id, s, l) {
   const kind = id.split('|')[0];
@@ -117,9 +144,12 @@ function hojaPull(m, id, s, l) {
       o.week = i; o.row = k; o.amount = amount; delete o.formula;
       return o;
     });
+    const p = motive(next) !== s.note && hojaPartes(s.note, r2(sum(s.terms)), s.terms);
+    if (p && p.length === next.length) next.forEach((x, n) => { x.cat = ''; ponMotivo(x, p[n].label); });
     if (motive(next) !== s.note) next.forEach((x, n) => { x.note = n ? '' : s.note; });
     next.forEach(x => { if (!x.cat && x.note) x.cat = guessCat(x.note); });
     m.spends = m.spends.filter(x => !l.spends.includes(x)).concat(next);
+    desglosa(m);
     return;
   }
   const apply = it => put(it, s.amount, s.formula);
@@ -162,6 +192,8 @@ function hojaMerge(m, sheet, base) {
     if (kind === 'w' && (!s || !l)) return;
     if (kind === 'w') { if (hojaSameSum(s, lv)) sv = lv; else if (hojaSameSum(s, b)) sv = b; }
     const broken = !!(s && s.broken && l); // casilla con #ERROR!: se reescribe
+    // La hoja tiene la suma y aquí solo el total: se guarda la suma
+    if (sv === lv && s && l && s.formula && l.item && !l.item.formula && kind !== 's' && kind !== 'xi') l.item.formula = s.formula;
     if (sv === lv && !broken) { if (sv !== undefined) next[id] = sv; return; }
     const mine = broken || (!first && sv === b); // la hoja no ha cambiado: manda Alfred
     if (!mine) {

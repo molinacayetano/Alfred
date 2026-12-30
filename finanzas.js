@@ -224,7 +224,10 @@ const onlyNums = t => /^[\d\s.,+*\/()\-]*$/.test(t || '');
 // Gasto semanal y préstamo no se transfieren: el dinero ya está en la cuenta o se cobra solo.
 const isWeekly = a => /^gasto semanal/i.test((a.name || '').trim());
 // Regalos divididos en cachos: [nombre, su parte, precio completo]
-const partsView = i => i.parts && i.parts.length ? '<details class="bk-cachos"><summary>' + i.parts.length + ' cachos</summary>' + i.parts.map(p => '<small class="sub"><span>' + esc(p[0]) + '</span><b>' + money(p[1]) + '</b></small>').join('') + '</details>' : '';
+const partsView = i => {
+  const l = typeof repPieces === 'function' ? repPieces(i) : i.parts || []; // también lo que sumó con «+»
+  return l.length && l.some(p => p[0]) ? '<details class="bk-cachos"><summary>' + l.length + ' cachos</summary>' + l.map(p => '<small class="sub"><span>' + esc(p[0] || 'Sin nombre') + '</span><b>' + money(p[1]) + '</b></small>').join('') + '</details>' : '';
+};
 const noTransfer = a => isWeekly(a) || /^pr[ée]stamo/i.test((a.name || '').trim());
 // A qué ahorro de Trade Republic va un destino de la paga extra (por su nombre).
 /* Categorías de la paga extra: cada destino lleva una. Tipo "ahorro" = suma a ese ahorro al marcar ✓;
@@ -851,7 +854,7 @@ function cuadraHecho(key, it, list) {
   d.added = now; d.pot = pot;
   if (vale && !now) d.cero = true; else delete d.cero;
 }
-function applyPlus(list, key, id, raw) {
+function applyPlus(list, key, id, raw, de) {
   const f = fin(), extra = evalAmt(raw);
   if (isNaN(extra) || !String(raw).trim()) return false;
   if (list === 'pot') {
@@ -861,6 +864,10 @@ function applyPlus(list, key, id, raw) {
   const m = f.months[key], it = byId(list === 'extra' ? m.extra.items : m[list], id), text = plusText(it.amount, it.formula, raw), total = evalAmt(text);
   // Si el apartado ya estaba marcado, el ahorro sube lo mismo.
   put(it, total, formulaOf(text));
+  if (de) {
+    (it.de = it.de || []).push({ n: de, a: r2(extra), d: today() });
+    if (it.parts && it.parts.length && extra > 0) it.parts.push([de, r2(extra)]);
+  }
   if (list === 'alloc' || list === 'extra') cuadraHecho(key, it, list);
   if (list === 'alloc') syncWeekly(m);
   return true;
@@ -884,8 +891,8 @@ Object.assign(ACTIONS, {
   finPlus(el) {
     const d = el.dataset, m = d.list === 'pot' ? null : fin().months[d.key];
     const name = m ? byId(d.list === 'extra' ? m.extra.items : m[d.list], d.id).name : d.id;
-    openModal('Sumar a ' + name, field('Cuánto añadir (€)', moneyInput('amount', '', 'required'), 'Vale una suma (5+3,20). Para restar, ponga -10.'), fd => {
-      if (!applyPlus(d.list, d.key, d.id, fd.get('amount'))) { toast('Importe no válido'); return false; }
+    openModal('Sumar a ' + name, field('Cuánto añadir (€)', moneyInput('amount', '', 'required'), 'Vale una suma (5+3,20). Para restar, ponga -10.') + (m ? field('¿Qué es?', inp('de', '', 'autocomplete="off" placeholder="Bufanda, entrada…"'), 'Opcional. Así Alfred sabe de dónde sale cada importe.') : ''), fd => {
+      if (!applyPlus(d.list, d.key, d.id, fd.get('amount'), String(fd.get('de') || '').trim())) { toast('Importe no válido'); return false; }
       save(); render(); toast('Sumado');
     }, 'Sumar');
   },
