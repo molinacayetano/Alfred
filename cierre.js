@@ -19,7 +19,7 @@
     () => { const v = santanderNow(viejo); return '<h3>¿Cuánto pone su banco ahora?</h3><p class="note v-cen">Mírelo en la app del Santander. Según Alfred, debería haber</p><div class="v-gr v-cen">' + money(v) + '</div>' +
       field('Saldo del banco (opcional)', '<input class="input" name="banco" id="ciBanco" inputmode="decimal" autocomplete="off" value="' + esc(banco) + '" placeholder="Ej.: 1.234,56">') + '<p class="note v-cen" id="ciDif" aria-live="polite">' + diferencia(banco) + '</p>' +
       (today() >= nuevo + '-01' ? '<p class="note v-cen">Si ya ha cobrado la nómina de ' + corto(nuevo) + ', réstela del saldo.</p>' : '') + '<div class="btn-row v-cbt"><button type="button" class="btn small ghost" data-act="santInfo2">Ver de dónde sale</button></div>'; },
-    () => { const m = fin().months[viejo], pend = sum(mal(), k => sum(sinHacer(k), x => x.amount)); return '<h3>' + monthLabel(nuevo) + ', listo</h3><p class="note v-cen">Al entrar el sueldo de ' + money(m.salary) + ' habrá en Santander</p><div class="v-gr v-cen">' + money(r2(santanderNow(viejo) + m.salary)) + '</div>' +
+    () => { const m = fin().months[viejo], pend = sum(mal(), k => sum(sinHacer(k), x => x.amount)); return '<h3>' + monthLabel(nuevo) + ', listo</h3><p class="note v-cen">Al entrar el sueldo de ' + money(m.salary) + ' habrá en Santander</p><div class="v-gr v-cen">' + money(r2(santanderNow(viejo) + (cobradoHoy(viejo) ? 0 : m.salary))) + '</div>' +
       (pend ? '<p class="note v-cen">' + money(pend) + ' siguen pendientes de transferir. No se pierden: salen en su reparto.</p>' : '') + '<p class="note v-cen">Copio el sueldo, el reparto y los gastos fijos. Podrá cambiar todo después.</p>' + crear.campos; }
   ];
   function diferencia(t) {
