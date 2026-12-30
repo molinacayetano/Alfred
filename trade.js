@@ -421,10 +421,10 @@ Object.assign(ACTIONS, {
     const m = trade().movs.find(x => x.id === el.dataset.id);
     openModal('Editar movimiento', movForm(m), fd => { const v = readMov(fd); if (!v) return false; trChange(m, v); save(); render(); });
   },
-  async trDel(el) {
-    const m = trade().movs.find(x => x.id === el.dataset.id);
-    if (!await pregunta('¿Borrar «' + (m.desc || signed(m.amount)) + '»?' + (m.apply && TR_POTS[m.pot] ? '\nEl saldo se corrige solo.' : ''), { si: 'Borrar', malo: true })) return;
+  trDel(el) {
+    const m = trade().movs.find(x => x.id === el.dataset.id); if (!m) return;
     trRemove(m); save(); render();
+    conVuelta('Borrado: ' + (m.desc || 'movimiento') + ', ' + signed(m.amount), () => { if (!trade().movs.some(x => x.id === m.id)) trAdd(m); });
   }
 });
 document.addEventListener('change', e => {

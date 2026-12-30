@@ -78,19 +78,19 @@
     const expRow = e => '<div class="row" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '"><span class="label">' + esc(e.name) + '</span><span class="meta">' + money(e.amount) + '</span></div>';
     const block = (id, c, name, list) => ({ c, v: sum(list, e => e.amount), html: fold(id, c, name, sum(list, e => e.amount), groupRows(id, list, e => e.name, e => e.amount, expRow)) });
     const blocks = [
-      block('ct-fij' + key, 'var(--violet)', 'Fijos', m.expenses.filter(e => !e.group && e.kind === 'fijo')),
-      block('ct-var' + key, 'var(--warn)', 'Variables y libres', m.expenses.filter(e => !e.group && e.kind !== 'fijo'))
-    ].concat(expGroups().filter(g => m.expenses.some(e => e.group === g)).map((g, i) => block('ct-g' + i + key, 'var(--pink)', esc(g), m.expenses.filter(e => e.group === g))));
+      block('ct-fij' + key, 'var(--age)', 'Fijos', m.expenses.filter(e => !e.group && e.kind === 'fijo')),
+      block('ct-var' + key, 'var(--inv)', 'Variables y libres', m.expenses.filter(e => !e.group && e.kind !== 'fijo'))
+    ].concat(expGroups().filter(g => m.expenses.some(e => e.group === g)).map((g, i) => block('ct-g' + i + key, g === 'Coche' ? 'var(--coc)' : 'var(--sue)', esc(g), m.expenses.filter(e => e.group === g))));
     const weekly = m.alloc.filter(isWeekly), other = m.alloc.filter(a => !isWeekly(a) && a.amount);
     const now = findWeek(today()), week = now && now.key === key ? weekRows(m)[now.i] : null;
     const wv = sum(weekly, a => a.amount), ov = sum(other, a => a.amount);
-    blocks.push({ c: 'var(--teal)', v: wv, html: fold('ct-sem' + key, 'var(--teal)', 'Gasto semanal', wv, weekRows(m).map((w, i) => line('Semana ' + (i + 1) + (now && now.key === key && now.i === i ? ' · esta' : ''), 'quedan ' + money(w.left))).join('')) });
-    blocks.push({ c: 'var(--accent)', v: ov, html: fold('ct-huc' + key, 'var(--accent)', 'Huchas y préstamo', ov, groupRows('ct-huc' + key, other, a => a.name, a => a.amount, a => line(esc(a.name), money(a.amount)))) });
+    blocks.push({ c: 'var(--hab)', v: wv, html: fold('ct-sem' + key, 'var(--hab)', 'Gasto semanal', wv, weekRows(m).map((w, i) => line('Semana ' + (i + 1) + (now && now.key === key && now.i === i ? ' · esta' : ''), 'quedan ' + money(w.left))).join('')) });
+    blocks.push({ c: 'var(--aho)', v: ov, html: fold('ct-huc' + key, 'var(--aho)', 'Huchas y préstamo', ov, groupRows('ct-huc' + key, other, a => a.name, a => a.amount, a => line(esc(a.name), money(a.amount)))) });
     const adj = r2(t.rest - (m.salary - t.alloc - t.list));
     return '<section class="card"><h3>' + monthLabel(key) + ' <span class="count">sueldo ' + money(m.salary) + '</span></h3>' +
-      '<div class="ct-flow">' + blocks.concat({ c: 'var(--ok)', v: t.rest }).filter(b => b.v > 0).map(b => '<i style="flex:' + b.v + ';--c:' + b.c + '"></i>').join('') + '</div>' +
+      '<div class="ct-flow">' + blocks.concat({ c: 'var(--din)', v: t.rest }).filter(b => b.v > 0).map(b => '<i style="flex:' + b.v + ';--c:' + b.c + '"></i>').join('') + '</div>' +
       blocks.map(b => b.html).join('') + (Math.abs(adj) >= 0.01 ? line('Ajustes y lo que arrastra', money(adj)) : '') +
-      '<div class="row ct-rest"><span class="label"><b><i style="--c:var(--ok)"></i>Queda disponible</b></span><span class="meta ' + (t.rest < 0 ? 'neg' : '') + '"><b>' + money(t.rest) + '</b></span></div>' +
+      '<div class="row ct-rest"><span class="label"><b><i style="--c:var(--din)"></i>Queda disponible</b></span><span class="meta ' + (t.rest < 0 ? 'neg' : '') + '"><b>' + money(t.rest) + '</b></span></div>' +
       (week ? '<p class="note">Esta semana quedan <b class="' + (week.left < 0 ? 'neg' : 'pos') + '">' + money(week.left) + '</b></p>' : '') +
       casaRows(m) +
       '<div class="btn-row"><label class="btn ghost" style="cursor:pointer">🧾 Revisar con el banco<input type="file" class="aud-file" accept=".pdf,.csv,.xlsx,text/csv,application/pdf" hidden></label><button class="btn" data-act="finSec" data-s="sal">Abrir salario y gastos ›</button><button class="btn ghost" data-act="santInfo" data-key="' + key + '">Ver desglose Santander</button></div></section>';
@@ -102,7 +102,7 @@
   }
   function trDetail(key) {
     const t = trInfo(); if (!t) return '';
-    const max = Math.max(1, ...t.pots.map(x => x.b ? x.b.balance : 0)), F = { amazon: '#4f74e8', viajes: '#22b193', coche: '#e08a3a' };
+    const max = Math.max(1, ...t.pots.map(x => x.b ? x.b.balance : 0)), F = TRG_COL;
     const m = fin().months[key];
     return '<section class="card"><h3>Sus huchas</h3><div class="ct-jars">' + t.pots.map(x => '<button class="ct-jar" data-act="finPot" data-name="' + esc(x.p.pot) + '" style="--c:' + F[x.k] + '">' + (x.b ? '<i style="height:' + Math.max(12, Math.min(82, x.b.balance / max * 82)) + '%"></i>' : '') + '<span>' + x.p.icon + '</span><b>' + (x.b ? money(x.b.balance) : 'Poner saldo') + '</b><small>' + x.p.label + '</small></button>').join('') + '</div>' +
       t.pots.map(x => { const list = m.alloc.filter(a => a.name === x.p.pot && a.amount); return list.length ? line('Este mes a ' + x.p.label, money(sum(list, a => a.amount))) : ''; }).join('') +
@@ -143,7 +143,7 @@
   finHub = function (key) {
     const l = fin().loan, t = trInfo(), now = findWeek(today()), week = now && now.key === key ? weekRows(fin().months[key])[now.i] : null;
     const cards = [
-      ['💶 Santander · debería haber', money(santanderNow(key)), week ? 'Esta semana quedan ' + money(week.left) : monthLabel(key), 'linear-gradient(135deg,#2c4db5,#6d93f5)'],
+      ['💶 Santander · debería haber', money(santanderNow(mesBanco(key))), week ? 'Esta semana quedan ' + money(week.left) : monthLabel(key), 'linear-gradient(135deg,#2c4db5,#6d93f5)'],
       ['🚗 Préstamo pendiente', l.left == null ? '—' : money(l.left), l.payment ? 'Cuota ' + money(l.payment) : '', 'linear-gradient(135deg,#6a2a9e,#c15fbd)'],
       ['🏦 Trade Republic', t ? money(t.total) : '—', 'En sus huchas', 'linear-gradient(135deg,#0a5e50,#27b392)'],
       ['📈 Inversión y jubilación', invC().data ? invMoney(invC().data.total) : invC().informe ? money(invC().informe.value) : '—', invC().data || invC().informe ? 'eToro' : 'Conectar eToro', 'linear-gradient(135deg,#8a4b12,#e3a13b)']

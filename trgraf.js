@@ -4,7 +4,8 @@
    Quesitos (cómo se reparte el dinero, en qué se fue el gasto) y
    evolución del saldo. Los datos salen de los saldos y de los movimientos.
    ========================================================= */
-const TRG_COL = { amazon: '#FFB86B', viajes: '#7AA2FF', coche: '#4FD1B5' };
+const TRG_COL = { amazon: 'var(--coc)', viajes: 'var(--inv)', coche: 'var(--aho)' }; // los mismos que en colorDe()
+const TRG_TXT = { amazon: 'var(--coc-l)', viajes: 'var(--inv-l)', coche: 'var(--aho-l)' };
 let trgPot = 'todo';
 
 // Una foto del saldo cada día que se abre la pantalla: así la evolución se va llenando sola.
@@ -95,7 +96,7 @@ function trgChart() {
     if (i !== at && (trgEvo.length > 2 || s.length > 6)) return;
     const l = trgEvo.map(k => ({ k, v: p.v[k], y: y(p.v[k]) - 9 })).sort((a, b) => a.y - b.y);
     for (let n = l.length - 2; n >= 0; n--) if (l[n + 1].y - l[n].y < 14) l[n].y = l[n + 1].y - 14;
-    l.forEach(o => { g += '<text class="val" x="' + Math.min(W - 22, x(i)) + '" y="' + o.y + '" text-anchor="middle" style="fill:' + TRG_COL[o.k] + '">' + num(Math.round(o.v)) + '</text>'; });
+    l.forEach(o => { g += '<text class="val" x="' + Math.min(W - 22, x(i)) + '" y="' + o.y + '" text-anchor="middle" style="fill:' + TRG_TXT[o.k] + '">' + num(Math.round(o.v)) + '</text>'; });
   });
   const wdt = (W - L - R - 28) / (s.length - 1);
   s.forEach((p, i) => { g += '<rect x="' + (x(i) - wdt / 2) + '" y="0" width="' + wdt + '" height="' + H + '" fill="transparent" data-act="trgPt" data-d="' + p.d + '" role="button" aria-label="' + fmtShort(p.d) + '"/>'; });
@@ -104,7 +105,7 @@ function trgChart() {
   return '<svg class="linechart evo" viewBox="0 0 ' + W + ' ' + H + '">' + g + '</svg>' +
     '<div class="evo-det"><div class="sub-h">' + fmtShortY(cur.d) + '</div>' + trgEvo.map(k => {
       const d = prev ? r2(cur.v[k] - prev.v[k]) : 0, list = movs(k);
-      return '<div class="row"><span class="label"><b style="color:' + TRG_COL[k] + '">' + TR_POTS[k].label + '</b></span><span class="meta">' + (d ? (d > 0 ? '+' : '') + money(d) + ' · ' : '') + money(cur.v[k]) + '</span></div>' +
+      return '<div class="row"><span class="label"><b style="color:' + TRG_TXT[k] + '">' + TR_POTS[k].label + '</b></span><span class="meta">' + (d ? (d > 0 ? '+' : '') + money(d) + ' · ' : '') + money(cur.v[k]) + '</span></div>' +
         list.map(m => '<div class="row evo-mov"><span class="label">' + esc(m.note || m.cat || (m.amount > 0 ? 'Ingreso' : 'Gasto')) + '</span><span class="meta">' + (m.amount > 0 ? '+' : '') + money(m.amount) + '</span></div>').join('');
     }).join('') + '</div>';
 }

@@ -106,7 +106,7 @@ function renderCocheNew() {
   const car = S.car, p = fin().pots['Emergencias / coche'];
   const up = carUpcoming(), costs = carCosts(expYear), total = sum(costs, c => c.amount), pend = carPending();
   return '<header class="page-head"><div class="date">Coche</div><h1>' + esc(car.name) + '</h1></header><div class="hoy">' +
-    '<div data-pz="coche"></div><div class="vk v-hue" style="' + COLOR.W('aho') + '"><span>Ahorro del coche</span><b>' + (p ? money(p.balance) : '—') + '</b></div>' +
+    '<div data-pz="coche"></div><div class="vk v-hue" style="' + (typeof COLOR === 'undefined' ? '' : COLOR.W('aho')) + '"><span>Ahorro del coche</span><b>' + (p ? money(p.balance) : '—') + '</b></div>' +
     pend.map(e => '<section class="card pend-card"><h3>Por decidir · escrito en su hoja</h3><div class="row"><span class="label">' + esc(e.note || e.cat) + '</span><span class="meta">' + money(e.amount) + '</span></div><p class="note">¿De dónde sale?</p><div class="btn-row"><button class="btn small" data-act="carSrc" data-id="' + e.id + '" data-s="fijos">Fijos y variables</button><button class="btn small" data-act="carSrc" data-id="' + e.id + '" data-s="tr">Trade Republic</button></div></section>').join('') +
     '<section class="card"><h3>Lo próximo</h3>' + (up.length ? up.slice(0, carAll ? 99 : 3).map(x => '<div class="nx lv' + x.lv + '"><span class="ic">' + ico(x.icon, 22) + '</span><div class="t"><div><span>' + esc(x.name) + '</span><em>' + x.txt + '</em></div><span class="bar"><b style="width:' + Math.max(3, x.pct) + '%"></b></span></div></div>').join('') +
       '<p class="lv-key"><i class="lv0"></i>Bien <i class="lv1"></i>Se acerca <i class="lv2"></i>Ya toca</p>' + (up.length > 3 ? '<button class="btn ghost wide-btn" data-act="carAll">' + (carAll ? 'Ver menos' : 'Ver todo') + '</button>' : '')
@@ -135,7 +135,7 @@ const plusChips = (field2, list, cur) => '<div class="chips">' + list.map(([v, l
 const QUESTIONS = [
   ['¿Cuánto me queda esta semana?', /queda|semana|finde/i, () => { const w = findWeek(today()); if (!w) return 'Falta crear el mes en Finanzas.'; const r = weekRows(fin().months[w.key])[w.i]; return 'Le quedan ' + money(r.left) + ' de ' + money(r.available) + '.'; }],
   ['¿En qué he gastado?', /gastad|en qu[eé]/i, () => { const w = findWeek(today()); const l = w ? byCat(fin().months[w.key].spends.filter(s => s.week === w.i)) : []; return l.length ? 'Esta semana: ' + l.map(x => x[0] + ' ' + money(x[1])).join(', ') + '.' : 'Nada apuntado esta semana.'; }],
-  ['¿Cuánto debería haber en Santander?', /santander|banco/i, () => { const k = selKey(); return k ? 'Debería haber ' + money(santanderNow(k)) + '.' : 'Falta crear el mes.'; }],
+  ['¿Cuánto debería haber en Santander?', /santander|banco/i, () => { const k = selKey(); return k ? 'Debería haber ' + money(santanderNow(mesBanco(k))) + '.' : 'Falta crear el mes.'; }],
   ['¿Cuánto tengo en Amazon?', /amazon/i, () => { const p = fin().pots.Amazon; return p ? 'En Amazon hay ' + money(p.balance) + '.' : 'No tengo ese saldo.'; }],
   ['¿Qué tengo pendiente?', /pendiente/i, () => { const l = S.tasks.filter(x => !x.done).sort(taskSort).slice(0, 8); return l.length ? 'Pendiente: ' + l.map(x => x.text).join(', ') + '.' : 'Nada pendiente.'; }]
 ];

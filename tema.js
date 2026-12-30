@@ -30,6 +30,8 @@ const COLOR = (function () {
     if (actual === 'azul') raiz.removeAttribute('data-tema'); else raiz.setAttribute('data-tema', actual);
     const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = p[1];
     p[3].forEach((c, i) => raiz.style.setProperty('--p' + i, c));
+    // Los tres colores que no usa ninguna pieza quedan para el préstamo y las huchas nuevas.
+    p[3].filter(c => !CL.some(k => de(k) === c)).forEach((c, i) => raiz.style.setProperty('--h' + i, c));
     CL.forEach(k => {
       const c = de(k); let q = 1; while (1.05 / (lum(mez(c, q)) + .05) < 3.7 && q > .5) q -= .02; // letra blanca siempre legible
       const v = { '': c, '-m': mez(c, q), '-a': mez(c, q * .5, rgb(p[1])), '-l': mez(c, .55, [255, 255, 255]), '-t': lum(c) > .2 ? '#0b1020' : '#ffffff' };

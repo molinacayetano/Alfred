@@ -329,13 +329,21 @@ function weeklyCard(key, m) {
       '<button class="btn sem-add" data-act="finAddSpend" data-key="' + key + '" data-i="' + sel + '">+ Añadir gasto</button><button class="btn ghost sem-add" data-act="bizum">Me han hecho un Bizum</button>') +
     '<button type="button" class="btn ghost sem-add" data-act="finWeeks" data-key="' + key + '">Cambiar las semanas del mes</button></section>';
 }
+// Un color fijo para cada cosa, en toda la app y en las cuatro paletas (norma del 30-12-2026).
+const COLOR_DE = [[/^gasto semanal|^d[ií]a a d[ií]a/i, 'hab'], [/^viajes/i, 'inv'], [/^pr[ée]stamo/i, 'h0'], [/ayuda a casa/i, 'sue'], [/coche|emergencia/i, 'aho'], [/^amazon/i, 'coc'], [/^lista de gastos/i, 'age'], [/^sobrante|^sin repartir/i, 'din']];
+function colorDe(n) {
+  const c = COLOR_DE.find(x => x[0].test(n || '')); if (c) return 'var(--' + c[1] + ')';
+  // Las huchas que cree usted usan los dos colores libres, siempre el mismo para el mismo nombre.
+  const otras = [...new Set(Object.keys(fin().pots).concat(...Object.values(fin().months).map(m => m.alloc.map(a => a.name))))].filter(x => !COLOR_DE.some(y => y[0].test(x))).sort();
+  return 'var(--h' + (1 + Math.max(0, otras.indexOf(n)) % 2) + ')';
+}
 function splitSegs(m) {
   const t = totals(m);
   const segs = m.alloc.filter(a => a.amount > 0).map(a => ({ n: a.name, v: a.amount }));
   if (t.list > 0) segs.push({ n: 'Lista de gastos', v: t.list });
   if (t.rest > 0) segs.push({ n: 'Sobrante', v: t.rest });
   const total = sum(segs, s => s.v) || 1;
-  segs.forEach((s, i) => { s.p = s.v / total * 100; s.c = FIN_COLORS[i % FIN_COLORS.length]; });
+  segs.forEach(s => { s.p = s.v / total * 100; s.c = colorDe(s.n); });
   return segs;
 }
 const pct = p => (p < 10 ? Math.round(p * 10) / 10 : Math.round(p)).toString().replace('.', ',') + ' %';
@@ -659,14 +667,25 @@ const xferAmt = (key, a) => {
 };
 // Lo que DEBERÍA haber hoy en Santander: sueldo, menos lo ya sacado (préstamo, cuota de mentoría,
 // transferencias marcadas como hechas, lista de gastos y gasto semanal anotado).
+// Transferencias del mes sin marcar: ese dinero sigue en el banco aunque empiece otro mes.
+function sinHacer(key) {
+  const m = fin().months[key], out = [];
+  if (!m) return out;
+  m.alloc.forEach(a => { const v = xferAmt(key, a); if (v > 0 && !a.done && !noTransfer(a)) out.push({ list: 'alloc', id: a.id, name: a.name, amount: v }); });
+  (m.extra ? m.extra.items : []).forEach(i => { if (i.amount > 0 && !i.done && !noExtraTick(i)) out.push({ list: 'extra', id: i.id, name: i.name, amount: i.amount }); });
+  return out;
+}
+// Meses anteriores que dejaron algo sin hacer (desde el primer mes que lleva Alfred).
+const mesesSinHacer = key => key < CARRY_FROM ? [] : finKeys().filter(k => k < key && k >= (fin().firstMonth || CARRY_FROM) && sinHacer(k).length);
 function santanderParts(key) {
   const m = fin().months[key];
   if (!m) return null;
   // Antes del día 1 aún manda el mes viejo: se le resta lo ya gastado del nuevo.
   const old = addMonths(key + '-01', -1).slice(0, 7);
   if (today() < key + '-01' && fin().months[old]) {
-    const p = santanderParts(old), ya = r2(totals(m).spent + sum(m.expenses.filter(e => e.date && e.date <= today()), e => e.amount));
-    p.rows.push(['Ya gastado de ' + monthLabel(key).toLowerCase(), -ya]); p.total = r2(p.total - ya);
+    const p = santanderParts(old), ya = r2(totals(m).spent + sum(m.expenses.filter(e => e.date && e.date <= today()), e => e.amount)),
+      env = r2(sum(m.alloc.filter(a => a.done && !noTransfer(a)), a => xferAmt(key, a)) + sum(m.extra ? m.extra.items.filter(i => i.done && !noExtraTick(i)) : [], i => i.amount));
+    p.rows.push(['Ya gastado de ' + monthLabel(key).toLowerCase(), -ya], ['Transferencias de ' + monthLabel(key).toLowerCase() + ' ya hechas', -env]); p.total = r2(p.total - ya - env);
     return p;
   }
   const fee = key >= MENTOR_FROM && key <= MENTOR_END ? mentorFee() : null;
@@ -678,13 +697,14 @@ function santanderParts(key) {
     if (a.done) done += xferAmt(key, a); else pend += xferAmt(key, a);
   });
   const t = totals(m), ex = m.extra;
-  const exDone = ex ? sum(ex.items.filter(i => i.done), i => i.amount) : 0;
+  const exDone = ex ? sum(ex.items.filter(i => i.done && !noExtraTick(i)), i => i.amount) : 0;
   const gifts = ex ? sum(ex.items.filter(noExtraTick), i => i.amount) : 0;
   const rows = [
     ['Sueldo', m.salary],
     ['Ajustes y sobrante de la hoja', m.restAdj || 0],
     ['Sobrante del mes anterior', carryInfo(m).total],
     ['Saldo semanal del mes anterior', carryInfo(m).on ? carryInfo(m).week : m.carry || 0],
+    ...mesesSinHacer(key).map(k => ['Transferencias de ' + monthLabel(k).toLowerCase() + ' sin hacer', sum(sinHacer(k), x => x.amount)]),
     ['Paga extra: lo que sigue en el banco', ex ? r2(ex.income - exDone - gifts) : 0],
     ['Préstamo (sale a primeros de mes)', -loan],
     ['Cuota de mentoría', -mentor],
@@ -694,6 +714,8 @@ function santanderParts(key) {
   ];
   return { rows, total: r2(sum(rows, r => r[1])), pend: r2(pend), weekly: r2(sum(m.alloc.filter(isWeekly), a => a.amount)) };
 }
+// El mes que manda hoy en el banco: el último que ya ha empezado, aunque su primera semana cuente en el anterior.
+const mesBanco = key => finKeys().filter(k => k + '-01' <= today()).pop() || key;
 function santanderNow(key) { const p = santanderParts(key); return p ? p.total : null; }
 function santanderInfo(key) {
   const p = santanderParts(key);
@@ -806,6 +828,27 @@ const plusText = (old, formula, raw) => {
   if (!old && !formula) return add;
   return amtText(old, formula) + (add.startsWith('-') ? '' : '+') + add;
 };
+// Sube o baja el saldo de un ahorro y lo deja en cola para la hoja de cuentas.
+function potAdd(name, delta) {
+  const p = fin().pots[name]; delta = r2(delta);
+  if (!p || !delta) return;
+  p.balance = r2(p.balance + delta); p.date = today(); delete p.formula;
+  if (typeof cuQueue === 'function') cuQueue(name, delta);
+}
+// Algo ya marcado cambia de importe o de destino: el ahorro se corrige lo mismo.
+function cuadraHecho(key, it, list) {
+  const d = it.done; if (!d) return;
+  const extra = list === 'extra', cuenta = d.added || d.cero, pot = extra ? extraPot(it) : d.pot;
+  if (extra && noExtraTick(it)) { if (d.added) potAdd(d.pot, -d.added); delete it.done; return; }
+  if (!extra && !cuenta) return;
+  if (extra && pot === (d.pot || '') && !cuenta) return;
+  const f = fin(), vale = pot && (cuenta || key >= (f.firstMonth || key)), now = vale ? (extra ? it.amount : xferAmt(key, it)) : 0;
+  if (vale && !f.pots[pot]) { if (!extra) return; f.pots[pot] = { balance: 0, date: today() }; }
+  if (pot === d.pot) potAdd(pot, now - d.added);
+  else { if (d.added) potAdd(d.pot, -d.added); if (now) potAdd(pot, now); }
+  d.added = now; d.pot = pot;
+  if (vale && !now) d.cero = true; else delete d.cero;
+}
 function applyPlus(list, key, id, raw) {
   const f = fin(), extra = evalAmt(raw);
   if (isNaN(extra) || !String(raw).trim()) return false;
@@ -815,9 +858,8 @@ function applyPlus(list, key, id, raw) {
   }
   const m = f.months[key], it = byId(list === 'extra' ? m.extra.items : m[list], id), text = plusText(it.amount, it.formula, raw), total = evalAmt(text);
   // Si el apartado ya estaba marcado, el ahorro sube lo mismo.
-  const p = list === 'alloc' && it.done && it.done.added ? f.pots[it.done.pot] : null;
-  if (p) { p.balance = r2(p.balance + total - it.done.added); it.done.added = total; delete p.formula; }
   put(it, total, formulaOf(text));
+  if (list === 'alloc' || list === 'extra') cuadraHecho(key, it, list);
   if (list === 'alloc') syncWeekly(m);
   return true;
 }
@@ -897,12 +939,16 @@ Object.assign(ACTIONS, {
     toast(a.done.added ? 'Hecho. ' + a.name + ': ' + money(p.balance) : counts && !p ? 'Hecho. Sin saldo en ' + a.name + ': no sumo nada.' : 'Hecho');
   },
   finCatDel(el) { fin().cats = fin().cats.filter(c => c !== el.dataset.name); save(); render(); },
-  async finDel(el) {
-    const m = fin().months[el.dataset.key], l = el.dataset.list;
-    const list = l === 'extra' ? m.extra.items : m[l];
-    const it = byId(list, el.dataset.id);
-    if (!await pregunta('¿Borrar «' + (it.name || it.note || money(it.amount)) + '»?', { si: 'Borrar', malo: true })) return;
-    list.splice(list.indexOf(it), 1); if (l === 'alloc' && it.name === 'Gasto semanal') m.weekBudget = 0; save(); render();
+  finDel(el) {
+    const key = el.dataset.key, l = el.dataset.list, m = fin().months[key], de = x => l === 'extra' ? x.extra.items : x[l];
+    const list = de(m), it = byId(list, el.dataset.id); if (!it) return;
+    const i = list.indexOf(it), sem = l === 'alloc' && it.name === 'Gasto semanal', wb = m.weekBudget;
+    const h = it.done && it.done.added && fin().pots[it.done.pot] ? { pot: it.done.pot, n: it.done.added } : null; // lo que había sumado al ahorro
+    list.splice(i, 1); if (sem) m.weekBudget = 0; if (h) potAdd(h.pot, -h.n); save(); render();
+    conVuelta('Borrado: ' + (it.name || it.note || 'gasto') + ', ' + money(it.amount) + (h ? '. ' + h.pot + ' baja ' + money(h.n) : ''), () => {
+      const x = fin().months[key]; if (!x || byId(de(x), it.id)) return;
+      de(x).splice(i, 0, it); if (sem) x.weekBudget = wb; if (h) potAdd(h.pot, h.n);
+    });
   },
   finSalary(el) { const m = fin().months[el.dataset.key]; amountModal('Sueldo del mes', { amount: m.salary, formula: m.salaryFormula }, false, (a, n, fx) => { put(m, a, fx, 'salary', 'salaryFormula'); }); },
   finTip(el) { showTip(el); },
@@ -912,19 +958,18 @@ Object.assign(ACTIONS, {
   finView(el) { finView = el.dataset.v; finPick = null; render(); },
   finPick(el) { finPick = { v: el.dataset.v }; render(); },
   finPickMore() { finPick.det = !finPick.det; render(); },
-  async finDelSpend(el) {
-    const m = fin().months[el.dataset.key], s = byId(m.spends, el.dataset.id);
-    if (!await pregunta('¿Quitar este gasto de ' + money(s.amount) + '?', { si: 'Quitar', malo: true })) return;
-    m.spends.splice(m.spends.indexOf(s), 1); closeModal(); save(); render(); toast('Gasto quitado');
+  finDelSpend(el) {
+    const key = el.dataset.key, m = fin().months[key], s = byId(m.spends, el.dataset.id); if (!s) return;
+    const i = m.spends.indexOf(s);
+    m.spends.splice(i, 1); closeModal(); save(); render();
+    conVuelta('Borrado: ' + (s.note || s.cat || 'gasto') + ', ' + money(s.amount), () => { const x = fin().months[key]; if (x && !byId(x.spends, s.id)) x.spends.splice(i, 0, s); });
   },
   finEditSpend(el) { spendModal(el.dataset.key, byId(fin().months[el.dataset.key].spends, el.dataset.id)); },
   finAddSpend(el) { const key = el.dataset.key, m = fin().months[key], i = Number(el.dataset.i); spendModal(key, { week: i, note: '', cat: '', date: spendDay({ date: today() }, m.weeks[i]) == null ? undefined : today() }, true); },
   finEditAlloc(el) {
     const m = fin().months[el.dataset.key], a = byId(m.alloc, el.dataset.id);
     amountModal('Editar apartado', a, true, (v, n, fx) => {
-      const p = a.done && a.done.added ? fin().pots[a.done.pot] : null;
-      if (p) { if (typeof cuQueue === 'function') cuQueue(a.done.pot, v - a.done.added); p.balance = r2(p.balance + v - a.done.added); a.done.added = v; }
-      put(a, v, fx); a.name = n; syncWeekly(m);
+      put(a, v, fx); a.name = n; cuadraHecho(el.dataset.key, a, 'alloc'); syncWeekly(m);
     });
   },
   finAddAlloc(el) { const m = fin().months[el.dataset.key]; amountModal('Nuevo apartado', {}, true, (v, n, fx) => { const a = { id: uid(), where: '', name: n }; put(a, v, fx); m.alloc.push(a); syncWeekly(m); }); },
@@ -936,7 +981,7 @@ Object.assign(ACTIONS, {
     const m = fin().months[el.dataset.key];
     openModal('Nuevo gasto', expForm({ kind: 'libre' }), fd => { const e = { id: uid() }; if (readExp(fd, e) === false) return false; m.expenses.push(e); recSave(e, recRead(fd), 0, el.dataset.key); recApply(); save(); render(); });
   },
-  finEditExtra(el) { const m = fin().months[el.dataset.key], i = byId(m.extra.items, el.dataset.id); amountModal('Paga extra', i, true, (v, n, fx, fd) => { put(i, v, fx); i.name = n; i.dest = String(fd.get('dest') || ''); }, destField(destOf(i))); },
+  finEditExtra(el) { const m = fin().months[el.dataset.key], i = byId(m.extra.items, el.dataset.id); amountModal('Paga extra', i, true, (v, n, fx, fd) => { put(i, v, fx); i.name = n; i.dest = String(fd.get('dest') || ''); cuadraHecho(el.dataset.key, i, 'extra'); }, destField(destOf(i))); },
   finAddExtra(el) { const m = fin().months[el.dataset.key]; amountModal('Paga extra', {}, true, (v, n, fx, fd) => { const i = { id: uid(), name: n, dest: String(fd.get('dest') || '') }; if (!i.dest) delete i.dest; put(i, v, fx); m.extra.items.push(i); }, destField('')); },
   finExtraCats() { catsModal(); },
   finPot(el) {

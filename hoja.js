@@ -127,11 +127,15 @@ function hojaPull(m, id, s, l) {
   if (kind === 'xi') { if (!m.extra) m.extra = { income: s.amount, items: [] }; else m.extra.income = s.amount; return; }
   if (kind === 'x' && !m.extra) m.extra = { income: 0, items: [] };
   const items = kind === 'a' ? m.alloc : kind === 'e' ? m.expenses : m.extra.items;
-  if (!s) { if (l && kind !== 'a') items.splice(items.indexOf(l.item), 1); return; }
+  if (!s) {
+    if (!l || kind === 'a') return;
+    if (l.item.done && l.item.done.added) potAdd(l.item.done.pot, -l.item.done.added); // el ahorro que sumó, vuelve atrás
+    items.splice(items.indexOf(l.item), 1); return;
+  }
   if (l) {
-    const done = kind === 'a' && l.item.done && l.item.done.added ? fin().pots[l.item.done.pot] : null;
-    if (done) { done.balance = r2(done.balance + s.amount - l.item.done.added); l.item.done.added = s.amount; }
-    apply(l.item); return;
+    apply(l.item);
+    if (kind === 'a' || kind === 'x') cuadraHecho(finKeys().find(k => fin().months[k] === m), l.item, kind === 'a' ? 'alloc' : 'extra');
+    return;
   }
   const it = { id: uid(), name: s.name };
   if (kind === 'a') it.where = '';

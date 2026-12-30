@@ -15,14 +15,20 @@ const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.get
 function parseYmd(s) { const p = s.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
 const today = () => ymd(new Date());
 function addDays(s, n) { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); }
-function addMonths(s, n) { const d = parseYmd(s); d.setMonth(d.getMonth() + n); return ymd(d); }
+// Si el mes de destino es más corto, se queda en su último día (31 de enero + 1 mes = 28 o 29 de febrero).
+function addMonths(s, n) {
+  const d = parseYmd(s), dia = d.getDate();
+  d.setDate(1); d.setMonth(d.getMonth() + n);
+  d.setDate(Math.min(dia, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return ymd(d);
+}
 const diffDays = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 86400000); // b - a
 const monIdx = s => (parseYmd(s).getDay() + 6) % 7;
 const fmtLong = s => parseYmd(s).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
 const fmtShort = s => parseYmd(s).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
 const fmtShortY = s => parseYmd(s).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
 const num = n => Number(n).toLocaleString('de-DE'); // como es-ES, pero con punto también en 4 cifras (1.000)
-const eur = n => Number(n).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+const eur = n => Number(n).toLocaleString('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
 const plural = (n, a, b) => (n === 1 ? a : b);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 function esc(s) {
@@ -47,7 +53,23 @@ function load() {
   } catch (e) { return defaults(); }
 }
 let S = load();
-function save() { localStorage.setItem(KEY, JSON.stringify(S)); }
+// Guarda en el aparato. Si no cabe, suelta primero copias antiguas y lo vuelve a intentar.
+let sinSitio = false;
+function guarda(k, v) {
+  const pon = () => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
+  if (pon()) return true;
+  localStorage.removeItem('alfred_backup_hoja');
+  if (pon()) return true;
+  while (typeof copiaSuelta === 'function' && copiaSuelta()) if (pon()) return true;
+  localStorage.removeItem('alfred_base');
+  return pon();
+}
+function save() {
+  const bien = guarda(KEY, JSON.stringify(S));
+  if (!bien && !sinSitio) setTimeout(() => typeof dice === 'function' && dice('No me cabe más en este aparato\nLo último no se ha guardado aquí. Descargue una copia en Ajustes y no cierre Alfred hasta tenerla.'), 0);
+  sinSitio = !bien;
+  return bien;
+}
 save();
 
 /* ---------- Hábitos ---------- */
@@ -597,17 +619,12 @@ function maintCard(items, pillTxt) {
 function renderAjustes() {
   return '<header class="page-head"><div class="date">Ajustes</div><h1>Preferencias</h1></header>' +
     '<div class="grid">' +
-    (typeof cloudCard === 'function' ? cloudCard() : '') +
+    (typeof salvoCard === 'function' ? salvoCard() : '') + (typeof cloudCard === 'function' ? cloudCard() : '') +
     (typeof voiceCard === 'function' ? voiceCard() : '') +
     (typeof temaCard === 'function' ? temaCard() : '') +
     '<section class="card"><h3>Cómo le llamo</h3><p class="note">Alfred le saluda así: "Buenos días, ' + esc(S.settings.trato) + '".</p>' +
     '<form class="quick" data-form="trato"><input name="trato" value="' + esc(S.settings.trato) + '" placeholder="señor, tu nombre…"><button class="btn">Guardar</button></form></section>' +
-    '<section class="card"><h3>Copia de seguridad</h3><p class="note">Alfred guarda copias solo. También puede descargar una.</p>' + (typeof copiasHtml === 'function' ? copiasHtml() : '') +
-    '<div class="btn-row"><button class="btn" data-act="exportData">Descargar copia</button>' +
-    '<label class="btn ghost" style="cursor:pointer">Restaurar copia<input type="file" accept=".json,application/json" id="importFile" hidden></label></div></section>' +
     (typeof avisosCard === 'function' ? avisosCard() : '') +
-    '<section class="card"><h3>Empezar de cero</h3><p class="note">Borra todos los datos de este navegador. No se puede deshacer.</p>' +
-    '<button class="btn danger" data-act="resetAll">Borrar todo</button></section>' +
     '</div>';
 }
 
@@ -826,10 +843,10 @@ const ACTIONS = {
     const f = S.fechas.find(x => x.id === el.dataset.id);
     openModal('Editar fecha', fechaForm(f), fd => { const n = readFecha(fd); if (!n.name || n.md.length !== 5) return false; Object.assign(f, n); save(); render(); });
   },
-  async delFecha(el) {
+  delFecha(el) {
     const f = S.fechas.find(x => x.id === el.dataset.id);
-    if (!await pregunta('¿Borrar «' + f.name + '»?', { si: 'Borrar', malo: true })) return;
     S.fechas = S.fechas.filter(x => x !== f); save(); render();
+    conVuelta('Borrado: ' + f.name, () => S.fechas.push(f));
   },
   async addIdea(el) {
     const f = S.fechas.find(x => x.id === el.dataset.id);
@@ -838,7 +855,8 @@ const ACTIONS = {
   },
   delIdea(el) {
     const f = S.fechas.find(x => x.id === el.dataset.id);
-    f.ideas.splice(Number(el.dataset.i), 1); save(); render();
+    const i = Number(el.dataset.i), [v] = f.ideas.splice(i, 1); save(); render();
+    conVuelta('Idea borrada: ' + v, () => { const g = S.fechas.find(x => x.id === f.id); if (g) g.ideas.splice(i, 0, v); });
   },
   amtPlus(el) {
     const box = el.closest('.money-box'), i = box.querySelector('input');
@@ -892,10 +910,11 @@ const ACTIONS = {
       save(); render();
     });
   },
-  async carDel(el) {
+  carDel(el) {
     const it = S.car.items.find(x => x.id === el.dataset.id);
-    if (!await pregunta('¿Borrar «' + it.name + '»?', { si: 'Borrar', malo: true })) return;
+    const i = S.car.items.indexOf(it);
     S.car.items = S.car.items.filter(x => x !== it); save(); render();
+    conVuelta('Borrado: ' + it.name, () => S.car.items.splice(i, 0, it));
   },
   newExpense() {
     openModal('Nuevo gasto del coche',
@@ -909,7 +928,17 @@ const ACTIONS = {
         expYear = Number(String(fd.get('date')).slice(0, 4)); save(); render(); toast('Gasto apuntado');
       });
   },
-  delExpense(el) { const e = S.car.expenses.find(x => x.id === el.dataset.id); if (e && e.fondo) carFondo(e.fondo * -1, true); S.car.expenses = S.car.expenses.filter(x => x.id !== el.dataset.id); save(); render(); },
+  delExpense(el) {
+    const e = S.car.expenses.find(x => x.id === el.dataset.id); if (!e) return;
+    const hoja = () => ((typeof cuC === 'function' && cuC().base) || {}).coche || {}, estaba = e.id in hoja();
+    if (e.fondo) carFondo(e.fondo * -1, true);
+    S.car.expenses = S.car.expenses.filter(x => x.id !== e.id); save(); render();
+    conVuelta('Borrado: ' + (e.note || e.cat || 'gasto') + ', ' + eur(e.amount), () => {
+      if (e.fondo) carFondo(e.fondo, true);
+      if (estaba && !(e.id in hoja())) e.sh = null; // la hoja ya quitó su fila: se escribe otra
+      S.car.expenses.push(e);
+    });
+  },
   expYear(el) { expYear += Number(el.dataset.d); render(); },
   exportData() {
     const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
@@ -917,14 +946,11 @@ const ACTIONS = {
     a.href = URL.createObjectURL(blob); a.download = 'alfred-copia-' + today() + '.json';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    toast('Copia descargada');
+    S.settings.archivo = today(); save(); render(); toast('Copia descargada');
   },
-  async resetAll() {
-    if (!await pregunta('¿Borrar todo?\nSe borrarán TODOS los datos de Alfred en este navegador.', { si: 'Borrar', malo: true })) return;
-    if (!await pregunta('Última oportunidad. ¿Borrar todo?', { si: 'Borrar todo', malo: true })) return;
-    S = defaults(); save(); render(); toast('Empezamos de cero');
-  }
 };
+// Borrar con vuelta atrás: seis segundos para deshacer. El recuadro lo pone vivo.js.
+const conVuelta = (texto, fn) => { if (typeof V !== 'undefined') V.deshacer(texto, fn); };
 
 /* =========================================================
    Formularios en página

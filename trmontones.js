@@ -58,7 +58,7 @@ trPrepare = function () {
 
 
 /* ---------- Gráfica de tendencia de los saldos ---------- */
-const TM_COL = { amazon: '#FFB86B', viajes: '#C9A6F5', coche: '#4FD1B5' };
+const TM_COL = TRG_COL;
 function tmTrend() {
   const items = trImp.items.filter(x => x.date && TR_POTS[x.pot] && trSince(x.date));
   if (!items.length) return '';
@@ -75,11 +75,11 @@ function tmTrend() {
   const lines = shown.map(s2 => {
     const d = s2.rel.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join('');
     const last = s2.pts[s2.pts.length - 1], diff = r2(last - s2.pts[0]);
-    const lab = one ? s2.pts.map((v, i) => (i && v === s2.pts[i - 1] && i < s2.pts.length - 1 ? '' : '<text x="' + Math.min(W - 30, Math.max(30, X(i))).toFixed(1) + '" y="' + (Y(s2.rel[i]) - 7).toFixed(1) + '" font-size="9" text-anchor="middle" fill="#eef1ff">' + Number(v).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</text>')).join('') : '';
+    const lab = one ? s2.pts.map((v, i) => (i && v === s2.pts[i - 1] && i < s2.pts.length - 1 ? '' : '<text x="' + Math.min(W - 30, Math.max(30, X(i))).toFixed(1) + '" y="' + (Y(s2.rel[i]) - 7).toFixed(1) + '" font-size="12" text-anchor="middle" fill="#eef1ff">' + Number(v).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</text>')).join('') : '';
     return { s: s2, d, last, diff, svg: lab + '<path d="' + d + '" fill="none" stroke="' + TM_COL[s2.k] + '" stroke-width="2.5" stroke-linejoin="round"/><circle cx="' + X(s2.pts.length - 1).toFixed(1) + '" cy="' + Y(last - s2.pts[0]).toFixed(1) + '" r="4" fill="' + TM_COL[s2.k] + '"/><circle cx="' + X(0) + '" cy="' + Y(0).toFixed(1) + '" r="3" fill="none" stroke="' + TM_COL[s2.k] + '"/>' };
   });
   return '<div class="tm-chart"><small>Cómo suben o bajan sus saldos</small><div class="tm-chips">' + Object.keys(TR_POTS).map(k => '<button type="button" class="tm-chip' + (tmVis[k] ? ' on' : '') + '" data-act="tmLine" data-k="' + k + '" style="--c:' + TM_COL[k] + '">' + esc(TR_POTS[k].label) + '</button>').join('') + '</div><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Tendencia de los saldos"><line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="#2a3558" stroke-dasharray="4 4"/>' +
-    lines.map(l => l.svg).join('') + '<text x="' + L + '" y="' + (H - 6) + '" font-size="10" fill="#8f9bc4">Antes</text><text x="' + (W - R) + '" y="' + (H - 6) + '" font-size="10" fill="#8f9bc4" text-anchor="end">' + fmtShortY(dates[dates.length - 1]) + '</text></svg>' +
+    lines.map(l => l.svg).join('') + '<text x="' + L + '" y="' + (H - 6) + '" font-size="12" fill="#8f9bc4">Antes</text><text x="' + (W - R) + '" y="' + (H - 6) + '" font-size="12" fill="#8f9bc4" text-anchor="end">' + fmtShortY(dates[dates.length - 1]) + '</text></svg>' +
     '<p class="note" style="margin:4px 0">La línea de puntos es donde estaban antes. Cada línea sube o baja desde ahí.</p><div class="tm-leg">' + (lines.length ? '' : '<span>Elija al menos una línea.</span>') + lines.map(l => '<span><i style="background:' + TM_COL[l.s.k] + '"></i>' + esc(TR_POTS[l.s.k].label) + '<b class="' + (l.diff < 0 ? 'neg' : 'pos') + '">' + money(l.s.pts[0]) + ' → ' + money(l.last) + '</b></span>').join('') + '</div></div>';
 }
 

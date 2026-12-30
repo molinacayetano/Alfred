@@ -204,7 +204,7 @@
   const obj = el => (S.objetivos || []).find(o => o.id === el.dataset.id);
   Object.assign(ACTIONS, {
     objNuevo() { formObj(null); }, objEdita(el) { formObj(obj(el)); },
-    async objBorra(el) { const o = obj(el); if (!await pregunta('¿Borrar el objetivo «' + o.n + '»?', { si: 'Borrar', malo: true })) return; S.objetivos = S.objetivos.filter(x => x !== o); gotaSel = null; save(); render(); V.deshacer('Borrado: ' + o.n, () => S.objetivos.push(o)); },
+    objBorra(el) { const o = obj(el); if (!o) return; S.objetivos = S.objetivos.filter(x => x !== o); gotaSel = null; save(); render(); V.deshacer('Borrado: ' + o.n, () => S.objetivos.push(o)); },
     async objSuma(el) { const o = obj(el), v = await escribe('¿Cuánto suma a «' + o.n + '»?\nLleva ' + cant(o, avance(o)) + '. Para corregir, use un número con menos delante.', '', { numero: true, si: 'Sumar' }); if (v == null) return; const k = evalAmt(v.replace(/^\s*-/, '0-')); if (!Number.isFinite(k) || !k) return toast('Ponga un número'); o.hecho = Math.max(0, r2((Number(o.hecho) || 0) + k)); save(); render(); if (avance(o) >= o.meta) V.chispasEn($('.v-met') || document.body); toast('Lleva ' + cant(o, avance(o))); }
   });
 })();
