@@ -96,8 +96,8 @@
     const seen = new Set((m.audIds || []).concat(...aud.auto.map(a => a.items), aud.matched.map(x => x.i.ref.id)));
     const tick = sinHacer(key).filter(x => seen.has(x.id));
     // Sin el ajuste anterior ni el sueldo marcado a mano: aquí manda lo que trae el extracto
-    const old = [m.bankAdj, m.bankLate], paid = m.cobrado; delete m.bankAdj; delete m.bankLate; delete m.cobrado;
-    let exp = santanderNow(key); if (paid) m.cobrado = paid; m.bankAdj = old[0]; m.bankLate = old[1]; if (!old[0]) delete m.bankAdj; if (!old[1]) delete m.bankLate;
+    const old = [m.bankAdj, m.bankLate], paid = m.cobrado, due = m.sinCobrar; delete m.sinCobrar; delete m.bankAdj; delete m.bankLate; delete m.cobrado;
+    let exp = santanderNow(key); if (paid) m.cobrado = paid; if (due) m.sinCobrar = due; m.bankAdj = old[0]; m.bankLate = old[1]; if (!old[0]) delete m.bankAdj; if (!old[1]) delete m.bankLate;
     exp -= sum(tick, x => x.amount);
     exp += sum(m.spends.concat(m.expenses).filter(x => x.date && x.date > cut), x => x.amount); // apuntado después del extracto
     exp += sum(m.alloc.filter(a => a.done && a.done.date > cut && !noTransfer(a) && !seen.has(a.id)), a => xferAmt(key, a)) + sum((m.extra ? m.extra.items : []).filter(i => i.done && i.done.date > cut && !noExtraTick(i) && !seen.has(i.id)), i => i.amount);

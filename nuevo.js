@@ -94,6 +94,7 @@
       (week ? '<p class="note">Esta semana quedan <b class="' + (week.left < 0 ? 'neg' : 'pos') + '">' + money(week.left) + '</b></p>' : '') +
       casaRows(m) +
       repCuando(key) +
+      finKeys().filter(k => fin().months[k].sinCobrar && today() <= addDays(k + '-01', 6)).map(k => '<div class="btn-row"><button type="button" class="btn" data-act="finCobrado" data-key="' + addMonths(k + '-01', -1).slice(0, 7) + '">💶 Ya he cobrado</button></div>').join('') +
       (puedeCobrar(key) ? '<div class="btn-row"><button type="button" class="btn' + (m.cobrado ? ' ghost' : '') + '" data-act="finCobrado" data-key="' + key + '">' + (m.cobrado ? 'Sueldo contado ✓ · Quitar' : '💶 Ya he cobrado') + '</button></div>' : '') +
       '<div class="btn-row"><label class="btn ghost" style="cursor:pointer">🧾 Revisar con el banco<input type="file" class="aud-file" accept=".json,application/json,.pdf,.csv,.xlsx,text/csv,application/pdf" hidden></label><button type="button" class="btn ghost" data-act="bkFind">🔎 Buscar en el banco</button><button class="btn" data-act="finSec" data-s="sal">Abrir salario y gastos ›</button><button class="btn ghost" data-act="santInfo" data-key="' + key + '">Ver desglose Santander</button></div></section>';
   }

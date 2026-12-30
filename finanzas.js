@@ -715,6 +715,7 @@ function santanderParts(key) {
     ['Pagos del banco aún sin apuntar', r2(sum(finKeys().filter(k => k <= key), k => sum(bankLate(k, k < key), x => x.a)))],
     ['Paga extra: lo que sigue en el banco', ex ? r2(ex.income - exDone - gifts) : 0],
     ['Sueldo nuevo, ya cobrado', cobradoHoy(key)],
+    ['Sueldo aún sin cobrar', m.sinCobrar && today() <= addDays(key + '-01', 6) ? -m.salary : 0],
     ['Préstamo (sale a primeros de mes)', -loan],
     ['Cuota de mentoría', -mentor],
     ['Transferencias ya marcadas ✓', -done],
@@ -728,20 +729,53 @@ function santanderParts(key) {
 const sueldoSig = key => { const n = fin().months[addMonths(key + '-01', 1).slice(0, 7)]; return (n && n.salary) || fin().months[key].salary || 0; };
 const puedeCobrar = key => { const n = addMonths(key + '-01', 1); return !!fin().months[key] && today() >= addDays(n, -10) && today() < n && sueldoSig(key) > 0; };
 function cobradoHoy(key) {
-  const m = fin().months[key], c = m && m.cobrado; if (!c || !(today() < addMonths(key + '-01', 1))) return 0;
+  const m = fin().months[key], c = m && m.cobrado, n = addMonths(key + '-01', 1);
+  // Desde el día 1 lo cuenta ya el mes nuevo, si está creado
+  if (!c || (today() >= n && fin().months[n.slice(0, 7)])) return 0;
   // Si el extracto ya traía ese ingreso, ya está sumado
   return (m.bankLate || []).some(x => x.a > 0 && Math.abs(x.a - c.v) <= c.v * 0.3) ? 0 : c.v;
 }
 ACTIONS.finCobrado = async el => {
   const key = el.dataset.key, m = fin().months[key]; if (!m) return;
+  const n = fin().months[addMonths(key + '-01', 1).slice(0, 7)];
   if (m.cobrado) delete m.cobrado;
   else {
     const v = sueldoSig(key);
     if (!await pregunta('¿Ha entrado ya el sueldo de ' + money(v) + '?\nSe suma a lo que debería haber en Santander.', { si: 'Sí, ha entrado' })) return;
     m.cobrado = { v, d: today() };
+    if (n) delete n.sinCobrar;
   }
   save(); render(); toast(m.cobrado ? 'Sueldo contado' : 'Sueldo quitado');
 };
+/* 30-12-2026 (alfred-103): Alfred pregunta cuando supone que ha cobrado. La nómina entra el último día laborable
+   del mes; si el día 1 cae en lunes, ese lunes. Pregunta una vez al día, hasta una semana después del 1. */
+const diaSemana = f => new Date(f + 'T12:00:00').getDay();
+function diaCobro(n) { if (diaSemana(n) === 1) return n; let x = addDays(n, -1); while (diaSemana(x) % 6 === 0) x = addDays(x, -1); return x; }
+function cobroPendiente() {
+  const uno = today().slice(0, 7) + '-01';
+  for (const n of [uno, addMonths(uno, 1)]) {
+    if (today() < diaCobro(n) || today() > addDays(n, 6)) continue;
+    const key = addMonths(n, -1).slice(0, 7), m = fin().months[key]; if (!m || m.cobrado) continue;
+    const v = sueldoSig(key); if (!(v > 0) || (m.bankLate || []).some(x => x.a > 0 && Math.abs(x.a - v) <= v * 0.3)) continue;
+    return { key, n, v };
+  }
+  return null;
+}
+const COBRO_KEY = 'alfred_preg_cobro';
+async function preguntaCobro() {
+  const c = cobroPendiente(), modal = document.getElementById('modal');
+  if (!c || localStorage.getItem(COBRO_KEY) === today() || (modal && !modal.classList.contains('hidden')) || document.querySelector('.v-dlg')) return;
+  localStorage.setItem(COBRO_KEY, today());
+  const r = await elige('¿Ha cobrado ya?\nEspero una nómina de ' + money(c.v) + '.', [['si', 'Sí, ha entrado'], ['no', 'Todavía no']]);
+  if (!r) return;
+  const m = fin().months[c.key], n = fin().months[c.n.slice(0, 7)];
+  if (r === 'si') { m.cobrado = { v: c.v, d: today() }; if (n) delete n.sinCobrar; }
+  else if (n && today() >= c.n) n.sinCobrar = true; // el mes nuevo ya cuenta el sueldo: se quita hasta que entre
+  else return;
+  save(); render(); toast(r === 'si' ? 'Sueldo contado' : 'Mañana le vuelvo a preguntar');
+}
+setTimeout(() => preguntaCobro(), 5000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => preguntaCobro(), 3000); });
 // El mes que manda hoy en el banco: el último que ya ha empezado, aunque su primera semana cuente en el anterior.
 const mesBanco = key => finKeys().filter(k => k + '-01' <= today()).pop() || key;
 // Traspasos de Santander a una hucha hechos con el botón, hasta el final de ese mes
