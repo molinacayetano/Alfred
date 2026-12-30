@@ -24,7 +24,8 @@
   /* Lo ya repartido no se vuelve a preguntar aunque suba el mismo extracto */
   const build = audBuild;
   audBuild = function (rows, key, file) {
-    const m = fin().months[key], seen = (m.audRows || []).map(oldKey), usedIn = (m.audIns || []).map(oldKey);
+    const m = fin().months[key], ant = fin().months[addMonths(key + '-01', -1).slice(0, 7)] || {}; // lo explicado en el mes anterior tampoco vuelve a salir
+    const seen = (m.audRows || []).concat(ant.audRows || []).map(oldKey), usedIn = (m.audIns || []).concat(ant.audIns || []).map(oldKey);
     const keep = rows.filter(r => { const l = r.amount > 0 ? usedIn : seen, i = l.findIndex(k => sameKey(k, rowKey(r))); if (i < 0) return true; l.splice(i, 1); return false; });
     const solved = repasoSolve(keep, key), ids = solved.ids;
     const sp = m.spends, ex = m.expenses, xt = m.extra, al = m.alloc, free = x => !ids.includes(x.id);
