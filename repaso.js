@@ -126,7 +126,7 @@ function repasoTry(rows, key, loose) {
   (m.extra ? m.extra.items : []).forEach(i => add('x', i, i.name, repGross(i)));
   m.alloc.filter(a => !isWeekly(a)).forEach(a => add('a', a, a.name, a.amount));
   const free = () => items.filter(i => !ids.has(i.ref.id)), left = f => rows.filter(r => !done.has(r) && f(r));
-  const no = (m.audNo || []).slice(), isNo = r => no.includes(r.date + '|' + r2(r.amount) + '|' + r.desc);
+  const no = (m.audNo || []).slice(), isNo = r => no.includes(r.date + '|' + r2(Math.abs(r.amount)) + '|' + (r.desc || ''));
   const take = (rs, txt, its, duda) => { if (rs.some(isNo)) return; rs.forEach(r => done.add(r)); (its || []).forEach(i => ids.add(i.ref.id)); auto.push({ rows: rs, txt, duda: duda || '', items: (its || []).map(i => i.ref.id) }); };
   const per = audPeriod(key), inside = r => r.date >= per.from && r.date <= per.to;
   // Mismo importe y, si es un gasto de la semana, también su semana

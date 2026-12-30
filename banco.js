@@ -24,6 +24,7 @@
   /* Lo ya repartido no se vuelve a preguntar aunque suba el mismo extracto */
   const build = audBuild;
   audBuild = function (rows, key, file) {
+    guarda(rows);
     const m = fin().months[key], ant = fin().months[addMonths(key + '-01', -1).slice(0, 7)] || {}; // lo explicado en el mes anterior tampoco vuelve a salir
     const seen = (m.audRows || []).concat(ant.audRows || []).map(oldKey), usedIn = (m.audIns || []).concat(ant.audIns || []).map(oldKey);
     const keep = rows.filter(r => { const l = r.amount > 0 ? usedIn : seen, i = l.findIndex(k => sameKey(k, rowKey(r))); if (i < 0) return true; l.splice(i, 1); return false; });
@@ -168,7 +169,7 @@
     });
     if (tuned.length) { past.push(before); remake(); save(); render(); }
   }
-  audWizStart = function () { Object.values(fin().months).forEach(desglosa); past.length = 0; folds.clear(); shown = 0; menu = null; remake(); tune(); audWizShow(); };
+  audWizStart = function () { finding = false; Object.values(fin().months).forEach(desglosa); past.length = 0; folds.clear(); shown = 0; menu = null; remake(); tune(); audWizShow(); };
   const line = (label, sub, amt, more) => '<div class="row"><span class="label">' + esc(label) + (sub ? '<small class="sub">' + esc(sub) + '</small>' : '') + '</span><span class="meta">' + amt + '</span>' + (more || '') + '</div>';
   const mini = (act, i, label, on) => '<button type="button" class="bk-chip' + (on ? ' on' : '') + '" data-act="' + act + '" data-i="' + i + '">' + label + '</button>';
   const sect = (id, title, n, body) => '<details class="bk-g" data-bkf="' + id + '"' + (folds.has(id) ? ' open' : '') + '><summary><span>' + title + '</span><small>' + n + '</small></summary><div class="bk-in">' + body + '</div></details>';
@@ -177,15 +178,18 @@
   ACTIONS.repSeguir = () => {
     const g = repGuardado(); if (!g) { render(); return; }
     if (!aud || aud.kind !== 'personal' || aud.key !== g.key) { aud = Object.assign(audBuild(g.rows, g.key, g.file), { kind: 'personal', check: g.check }); tuned = g.tuned || []; past.length = 0; shown = 0; }
-    menu = null; finTab = 'personal'; remake(); audWizShow();
+    finding = false; menu = null; finTab = 'personal'; remake(); audWizShow();
   };
   ACTIONS.repDejar = async () => { if (await pregunta('¿Descartar el repaso?\nLo que ya corrigió se queda guardado.', { si: 'Descartar' })) { repBorra(); aud = null; audSol = null; render(); } };
   audWizShow = function () {
+    if (document.getElementById('modal').classList.contains('hidden')) finding = false; // cerró tocando fuera
     if (menu) return drawMenu();
+    if (finding) return drawFind();
     const v = audVerdict(aud), dudas = aud.auto.filter(a => a.duda), ok = aud.auto.filter(a => !a.duda), only = v.only, m = fin().months[aud.key];
     const todo = aud.doubts.length + aud.missing.length + dudas.length + aud.fixes.length, c = aud.check;
     repGuarda(todo ? (todo === 1 ? 'Queda 1 cosa.' : 'Quedan ' + todo + ' cosas.') : '', { tuned });
     let h = ring() + '<h2>' + (todo ? (todo === 1 ? 'Queda 1 cosa' : 'Quedan ' + todo + ' cosas') : 'Todo resuelto') + '</h2>';
+    h += '<div class="bk-chips bk-buscar">' + btn('bkFind', '', '🔎 Buscar en el extracto', 'small ghost') + '</div>';
     if (c && c.can) h += '<p class="note">' + (c.ok === c.can ? 'He leído bien el extracto: cada línea cuadra con el saldo del banco.' : '<span class="neg">Ojo: ' + (c.can - c.ok) + ' líneas del extracto no cuadran con el saldo.</span>') + '</p>';
     if (tuned.length) { const k = tuned.filter(t => t[3]).length, c2 = tuned.length - k; h += '<p class="note">' + [c2 ? 'He corregido ' + c2 + (c2 === 1 ? ' importe' : ' importes') : '', k ? (c2 ? 'he' : 'He') + ' quitado ' + k + (k === 1 ? ' apunte repetido' : ' apuntes repetidos') : ''].filter(Boolean).join(' y ') + '. Lo tiene en «Corregido solo».</p>'; }
     const top = aud.rows.map(r => r.date).sort().pop();
@@ -526,6 +530,81 @@
     const el = e.target; if (!menu || !el.dataset || !el.dataset.bk) return;
     menu.parts[el.dataset.i][el.dataset.bk] = el.value;
   });
+
+  /* ---------- Buscador (alfred-99) ---------- */
+  // Los movimientos se guardan solo en este aparato: no van a la nube
+  const MOVS = 'alfred_banco';
+  let finding = false, query = '', hits = [];
+  const movs = () => { try { const l = JSON.parse(localStorage.getItem(MOVS)); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
+  // Subir otra vez los mismos días no repite nada; dos pagos iguales el mismo día siguen siendo dos
+  function guarda(rows) {
+    const list = movs(), have = {}, seen = {}; list.forEach(r => { const k = rowKey({ date: r[0], amount: r[1], desc: r[2] }); have[k] = (have[k] || 0) + 1; });
+    let n = 0;
+    (rows || []).forEach(r => { if (!r.date) return; const k = rowKey(r); seen[k] = (seen[k] || 0) + 1; if (seen[k] > (have[k] || 0)) { list.push([r.date, r.amount, r.desc || '']); n++; } });
+    if (n) try { localStorage.setItem(MOVS, JSON.stringify(list)); } catch (e) { toast('No queda sitio para guardar los movimientos'); }
+  }
+  const enRepaso = () => !!(aud && aud.kind === 'personal' && aud.rows);
+  const itemName = (m, id) => { const x = [].concat(m.expenses, m.spends, m.extra ? m.extra.items : [], m.alloc).find(y => y && y.id === id); return x ? x.name || x.note || x.cat : ''; };
+  // Cómo está ese movimiento, y qué se puede hacer con él
+  function estado(r) {
+    const k = rowKey(r), abs = r2(Math.abs(r.amount)), same = o => rowKey({ date: o.date, amount: o.amount, desc: o.desc }) === k;
+    if (enRepaso()) {
+      const o = aud.missing.find(same); if (o) return { t: 'Pendiente', c: 'warn', act: 'Elegir gasto', go: () => edit(o, null) };
+      const d = aud.doubts.find(x => same(x.o)); if (d) return { t: '¿Es ' + d.i.name + '?', c: 'warn', act: 'Mirarlo', go: () => edit(d.o, d) };
+      const a = aud.auto.find(g => g.rows.some(same)); if (a) return { t: a.txt, c: 'ok', act: 'No es así', go: () => ACTIONS.bkWrong({ dataset: { i: aud.auto.indexOf(a) } }) };
+      const x = aud.matched.find(y => same(y.o)); if (x) return { t: 'Unido a ' + x.i.name, c: 'ok', act: 'Cambiar', go: () => ACTIONS.bkMatched({ dataset: { i: aud.matched.indexOf(x) } }) };
+      const s = aud.inOk.find(y => same(y.r)); if (s) return { t: s.name, c: 'ok' };
+    }
+    if (r.amount < 0) {
+      for (const m of Object.values(fin().months)) {
+        if (!(m.audRows || []).some(y => sameKey(oldKey(y), k))) continue;
+        const names = [];
+        Object.entries(m.audPay || {}).forEach(([id, l]) => { if (l.some(p => p[2] === r.date && (near(p[1], abs) || p[0] === tienda(r.desc)))) { const n = itemName(m, id); if (n) names.push(n); } });
+        if ((m.casa || []).some(c => c.date === r.date && near(c.amount, abs))) names.push('Ayuda a casa');
+        if ((m.debia || []).some(c => c.date === r.date && near(c.amount, abs))) names.push('Lo debía');
+        return { t: names.length ? 'Unido a ' + names.join(' y ') : 'Ya revisado', c: 'ok' };
+      }
+    } else if (Object.values(fin().months).some(m => (m.audIns || []).some(y => sameKey(oldKey(y), k)))) return { t: 'Ingreso ya usado', c: 'ok' };
+    if (enRepaso()) {
+      if (aud.outside.some(same)) return { t: 'De otro mes' };
+      if (aud.inNew.some(same)) return { t: 'Ingreso sin usar' };
+      if (aud.rows.some(same)) return { t: 'Ya revisado', c: 'ok' };
+    }
+    return { t: 'Sin revisar' };
+  }
+  const cifra = w => /^\d{1,3}(\.\d{3})*(,\d{0,2})?€?$|^\d+([.,]\d{0,2})?€?$/.test(w);
+  function match(r, st, words) {
+    const text = plain(r.desc + ' ' + st.t), abs = Math.abs(r.amount).toFixed(2).replace('.', ',');
+    return words.every(w => {
+      if (!cifra(w)) return text.includes(w);
+      let n = w.replace('€', ''); n = /^\d{1,3}(\.\d{3})+(,\d*)?$/.test(n) ? n.replace(/\./g, '') : n.replace('.', ',');
+      // En el concepto solo cuenta como número suelto, no dentro de una fecha o de la tarjeta
+      const solo = text.replace(/\d\d\/\d\d\/\d{4}/g, '').replace(/tarj.*?\d{6,}/g, '');
+      return (n.includes(',') ? abs.startsWith(n) : abs.split(',')[0] === n) || new RegExp('(^|\\D)' + w.replace(/\./g, '\\.') + '(\\D|$)').test(solo);
+    });
+  }
+  function results() {
+    const words = plain(query).split(/\s+/).filter(Boolean), list = movs().map(x => ({ date: x[0], amount: x[1], desc: x[2] })).sort((a, b) => b.date.localeCompare(a.date));
+    hits = list.map(r => ({ r, st: estado(r) })).filter(h => match(h.r, h.st, words));
+    if (!list.length) return '<p class="note">Aún no hay movimientos guardados. Suba un extracto y aparecerán aquí.</p>';
+    if (!hits.length) return '<p class="note">No hay ningún movimiento con eso.</p>';
+    const out = -sum(hits.filter(h => h.r.amount < 0), h => h.r.amount), inn = sum(hits.filter(h => h.r.amount > 0), h => h.r.amount);
+    let month = '';
+    return '<p class="note">' + hits.length + (hits.length === 1 ? ' movimiento' : ' movimientos') + (out ? ' · pagos ' + money(r2(out)) : '') + (inn ? ' · ingresos ' + money(r2(inn)) : '') + '</p>' + hits.map((h, i) => {
+      const k = h.r.date.slice(0, 7), head = k !== month ? '<div class="bk-h">' + monthLabel(k) + '</div>' : ''; month = k;
+      return head + '<div class="bk-q bk-mov">' + line(short(h.r.desc), fmtShort(h.r.date), '<span class="' + (h.r.amount > 0 ? 'pos' : '') + '">' + (h.r.amount > 0 ? '+' : '−') + money(Math.abs(h.r.amount)) + '</span>') +
+        '<div class="bk-est ' + (h.st.c || '') + '"><span>' + esc(h.st.t) + '</span>' + (h.st.act ? '<button type="button" class="bk-chip" data-act="bkHit" data-i="' + i + '">' + h.st.act + '</button>' : '') + '</div></div>';
+    }).join('');
+  }
+  function drawFind() {
+    box('<h2>Buscar en el banco</h2><input class="input" id="bkQ" type="search" autocomplete="off" placeholder="Concepto, persona o cifra" aria-label="Buscar en el banco" value="' + esc(query) + '"><div id="bkRes">' + results() + '</div><div class="wiz-btns">' + btn('bkFindOut', '', enRepaso() ? 'Volver al repaso' : 'Cerrar', 'ghost') + '</div>');
+  }
+  Object.assign(ACTIONS, {
+    bkFind() { const g = repGuardado(); if (g) guarda(g.rows); finding = true; query = ''; menu = null; drawFind(); },
+    bkFindOut() { finding = false; if (enRepaso()) audWizShow(); else closeModal(); },
+    bkHit(el) { const h = hits[el.dataset.i]; if (h && h.st.go) h.st.go(); }
+  });
+  document.addEventListener('input', e => { if (e.target.id === 'bkQ') { query = e.target.value; $('#bkRes').innerHTML = results(); } });
 
   /* Mientras lee el archivo, la barra que escanea */
   const read = audFile;

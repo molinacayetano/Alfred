@@ -94,7 +94,7 @@
       (week ? '<p class="note">Esta semana quedan <b class="' + (week.left < 0 ? 'neg' : 'pos') + '">' + money(week.left) + '</b></p>' : '') +
       casaRows(m) +
       repCuando(key) +
-      '<div class="btn-row"><label class="btn ghost" style="cursor:pointer">🧾 Revisar con el banco<input type="file" class="aud-file" accept=".json,application/json,.pdf,.csv,.xlsx,text/csv,application/pdf" hidden></label><button class="btn" data-act="finSec" data-s="sal">Abrir salario y gastos ›</button><button class="btn ghost" data-act="santInfo" data-key="' + key + '">Ver desglose Santander</button></div></section>';
+      '<div class="btn-row"><label class="btn ghost" style="cursor:pointer">🧾 Revisar con el banco<input type="file" class="aud-file" accept=".json,application/json,.pdf,.csv,.xlsx,text/csv,application/pdf" hidden></label><button type="button" class="btn ghost" data-act="bkFind">🔎 Buscar en el banco</button><button class="btn" data-act="finSec" data-s="sal">Abrir salario y gastos ›</button><button class="btn ghost" data-act="santInfo" data-key="' + key + '">Ver desglose Santander</button></div></section>';
   }
   function loanDetail() {
     const l = fin().loan, paid = l.initial > 0 && l.left != null ? (l.initial - l.left) / l.initial * 100 : null;
