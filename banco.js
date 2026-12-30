@@ -360,7 +360,7 @@
     const rest = old.map(b => b.amount);
     const fresh = picked.filter(x => { const j = rest.findIndex(v => near(v, x.amount)); if (j < 0) return true; rest.splice(j, 1); return false; });
     /* 30-12-2026: lo restado antes solo cuenta si el apunte es este mismo pago. Un regalo junta varios pagos:
-       los 31,20 de Pandora no se restan también de Natura. */
+       el Bizum de un pago no se resta de otro. */
     const before = r2(sum(old, b => b.amount)), one = !!found && !found.piece && near(found.ref.amount + before, total);
     const add = r2(sum(fresh, x => x.amount)), was = one ? before : r2(sum(picked, x => x.amount) - add), net = r2(total - was - add);
     let now = null, keep = false;
