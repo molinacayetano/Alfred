@@ -199,7 +199,7 @@
     h += '<div class="bk-res">';
     if (tuned.length) h += sect('tune', 'Corregido solo', tuned.length, tuned.map(t => line(t[0], t[3] ? 'Estaba dos veces y el banco solo muestra un pago' : '', t[3] ? '−' + money(t[1]) : money(t[1]) + ' → ' + money(t[2]))).join('') + '<p class="note">Diferencia: ' + signed(r2(sum(tuned, t => (t[4] ? t[2] - t[1] : t[1] - t[2])))) + '. Va a lo que le queda este mes y, el día 1, a fijos y variables del siguiente.</p>');
     if (ok.length || aud.matched.length) h += sect('ok', 'Resuelto solo', ok.length + aud.matched.length,
-      ok.map(a => '<div class="bk-q">' + line(a.txt, a.rows.length > 5 ? a.rows.length + ' movimientos' : a.rows.map(r => short(r.desc) + ' ' + signed(r.amount)).join(' · '), net(a.rows)) + (a.lost ? '<p class="note warn-note">No encuentro en Alfred ' + esc(a.lost.join(', ')) + '.</p>' : '') + '<div class="bk-chips">' + mini('bkWrong', aud.auto.indexOf(a), 'No es así') + '</div></div>').join('') +
+      ok.map(a => '<div class="bk-q">' + line(a.txt, a.rows.length > 5 ? a.rows.length + ' movimientos' : a.rows.map(r => short(r.desc) + ' ' + signed(r.amount)).join(' · '), net(a.rows)) + (a.rows.length > 5 ? '<details class="bk-g sub"><summary><span>Ver cuáles</span><small>' + a.rows.length + '</small></summary><div class="bk-in">' + a.rows.map(r => line(short(r.desc), fmtShort(r.date), signed(r.amount))).join('') + '</div></details>' : '') + (a.lost ? '<p class="note warn-note">No encuentro en Alfred ' + esc(a.lost.join(', ')) + '.</p>' : '') + '<div class="bk-chips">' + mini('bkWrong', aud.auto.indexOf(a), 'No es así') + '</div></div>').join('') +
       aud.matched.map((x, i) => line(x.i.name, short(x.o.desc), money(x.o.abs), mini('bkMatched', i, 'Cambiar'))).join(''));
     if (only.length) h += sect('only', 'En Alfred y no en el banco', only.length, only.map((i, n) => line(i.name, audName(i), money(i.amount), mini('bkOther', n, 'En efectivo'))).join(''));
     if (aud.inNew.length) h += sect('in', 'Ingresos sin usar', '+' + money(sum(aud.inNew, r => r.amount)), aud.inNew.map(r => line(short(r.desc), fmtShort(r.date), '+' + money(r.amount))).join(''));
@@ -233,8 +233,8 @@
       const m = fin().months[aud.key];
       if (audSol && audSol.key === aud.key && m.extra) Object.entries(audSol.parts).forEach(([n, p]) => { const i = m.extra.items.find(x => plain(x.name).trim() === plain(n).trim()); if (i) i.parts = p; });
       // Lo explicado queda anotado: si sube otra vez el mismo extracto, no vuelve a salir
-      aud.auto.forEach(g => { g.rows.forEach(r => (r.amount < 0 ? mark(r) : (m.audIns = m.audIns || []).push(rowKey(r)))); (m.audIds = m.audIds || []).push(...g.items); if (g.pz) (m.audPz = m.audPz || []).push(...g.pz); });
-      aud.matched.forEach(x => { mark(x.o, x.i.ref.id); if (x.i.src === 'lista') repLearn(x.o.desc, x.i.name); });
+      aud.auto.forEach(g => { if (g.items.length === 1 && !g.duda) anota(m, g.items[0], g.rows[0].desc, r2(-sum(g.rows, r => r.amount)), g.rows[0].date); g.rows.forEach(r => (r.amount < 0 ? mark(r) : (m.audIns = m.audIns || []).push(rowKey(r)))); (m.audIds = m.audIds || []).push(...g.items); if (g.pz) (m.audPz = m.audPz || []).push(...g.pz); });
+      aud.matched.forEach(x => { anota(m, x.i.ref.id, x.o.desc, x.o.abs, x.o.date); mark(x.o, x.i.ref.id); if (x.i.src === 'lista') repLearn(x.o.desc, x.i.name); });
       const s = cuadra();
       audDone(aud.key); repBorra(); aud = null; audSol = null; past.length = 0; closeModal(); save(); render(); toast(s ? 'Mes dado por bueno. Cuadra con el banco' : 'Mes dado por bueno');
     }
@@ -254,6 +254,21 @@
   };
   const dia = d => fmtShort(d);
   const tramo = (a, b) => a.slice(0, 7) === b.slice(0, 7) ? Number(a.slice(8)) + '–' + dia(b) : dia(a) + ' – ' + dia(b);
+  /* 30-12-2026 (alfred-98): de cada gasto se guarda con qué pagos se unió, para saber cuánto le queda */
+  const tienda = d => short(d).replace(/^(compra bizum|compra internet en|compra|pago movil en)\s+/i, '').replace(/\s*\d\d\/\d\d\/\d{4}/, '').slice(0, 24).trim();
+  const anota = (m, id, desc, amount, date) => {
+    if (!(amount > 0)) return;
+    const all = (m.audPay = m.audPay || {}), l = (all[id] = all[id] || []), x = [tienda(desc), r2(amount), date];
+    if (!l.some(y => y.join('|') === x.join('|'))) l.push(x);
+  };
+  const pagos = ref => {
+    const prev = fin().months[addMonths(aud.key + '-01', -1).slice(0, 7)] || {};
+    const l = [].concat((prev.audPay || {})[ref.id] || [], (fin().months[aud.key].audPay || {})[ref.id] || []);
+    aud.auto.filter(a => !a.duda && a.items.length === 1 && a.items[0] === ref.id).forEach(a => { const v = r2(-sum(a.rows, r => r.amount)); if (v > 0) l.push([tienda(a.rows[0].desc), v, a.rows[0].date]); });
+    return l;
+  };
+  // La suma tal como la escribió («23,50 + 6,99»)
+  const suma = ref => { const f = String(ref.formula || '').replace(/\s/g, '').replace(/^=/, ''); return /[\d)][+\-]/.test(f) ? f.replace(/([+\-])/g, ' $1 ') : ''; };
   // Todo lo apuntado, ordenado en grupos. Con «casa» o «lo debía» solo valen los gastos semanales.
   function catalog(kind) {
     const m = fin().months[aud.key], ids = m.audIds || [], out = [];
@@ -261,8 +276,9 @@
     const cut = (pre, ref, name, group, list) => (list.length ? list : repPieces(ref)).forEach((p, n) => out.push({ v: pre + ':' + ref.id + '#' + n, pre, ref, name: p[0] || name + ' · ' + txt(p[1]), amt: p[1], full: p[2] || p[1], group, piece: true, sub: name + (p[2] && p[2] !== p[1] ? ' · su parte de ' + money(p[2]) : '') }));
     const add = (pre, ref, name, sub, group) => {
       if (!(ref.amount > 0 || back(ref) > 0)) return;
-      const t = taken.get(ref);
-      out.push({ v: pre + ':' + ref.id, pre, ref, name, group, sub: [sub, t ? 'ya cuadra con «' + t + '»' : ids.includes(ref.id) ? 'ya unido en otra revisión' : ''].filter(Boolean).join(' · ') });
+      const t = taken.get(ref), l = pagos(ref), rest = r2(ref.amount - sum(l, x => x[1]));
+      const lleva = l.length ? 'ya lleva ' + l.map(x => x[0] + ' ' + money(x[1])).join(' + ') + (rest > 0.5 ? ' · quedan ' + money(rest) : ' · completo') : '';
+      out.push({ v: pre + ':' + ref.id, pre, ref, name, group, rest: l.length && rest > 0.5 ? rest : 0, sub: [sub, suma(ref), lleva || (t ? 'ya cuadra con «' + t + '»' : ids.includes(ref.id) ? 'ya tiene algún pago unido' : '')].filter(Boolean).join(' · ') });
       if (pre === 's' || pre === 'e') cut(pre, ref, name, group, []);
     };
     m.weeks.forEach((start, i) => m.spends.filter(s => s.week === i).sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).forEach(s =>
@@ -310,8 +326,12 @@
     }
     return { total, found, fresh, picked, add, was, net, now };
   }
+  const devuelto = p => (p.kind === 'deben' && !p.u ? r2(sum(p.ins, n => aud.rows[n].amount) + (evalAmt(p.hand) || 0)) : 0);
+  // Se lo devolvieron entero y no hay gasto que tocar
+  const nada = p => devuelto(p) > 0 && Math.abs(sums(p).net) <= 0.005;
   const effect = p => {
-    if (p.u === null) return 'Elija a qué gasto corresponde.';
+    if (nada(p)) return 'No es gasto suyo: se anula con el Bizum. No se apunta nada.';
+    if (p.u === null) return p.kind === 'deben' ? 'Marque abajo el Bizum que se lo devolvió, o elija el gasto.' : 'Elija a qué gasto corresponde.';
     if (p.kind === 'casa') return 'Sale de los ' + money(casaBudget(fin().months[aud.key])) + ' de ayuda. No se suma como gasto aparte.';
     if (p.kind === 'debia') return 'No cuenta como gasto suyo' + (p.u ? ': se resta de lo que tenía apuntado.' : '.');
     const s = sums(p), pend = p.kind === 'deben' ? ' Queda pendiente hasta que le llegue el Bizum.' : '';
@@ -369,13 +389,17 @@
       '<input class="input" data-bk="hand" data-i="' + i + '" inputmode="decimal" autocomplete="off" placeholder="Otro que no sale aquí (total)" value="' + esc(p.hand) + '" aria-label="Otro Bizum">';
     return fold(i + 'bz', 'Me devolvieron parte (Bizum)', n ? money(r2(s.was + s.add)) : 'ninguno', inside, 'bk-bz');
   }
-  // Con varias partes: cada una toma lo apuntado y la última se queda con lo que falta
+  // Con varias partes: cada una toma lo suyo, pero nunca más de lo que queda del pago
   function spread(typed) {
     if (menu.parts.length < 2) return;
-    const tot = menu.o.abs, autoP = menu.parts.filter(p => !p.hand0 && p !== typed);
-    autoP.forEach(p => { const c = chosen(p); if (c) p.a = txt(Math.min(tot, c.piece ? c.full : gross(c.ref))); });
-    const last = autoP.filter(p => !chosen(p)).pop() || (typed || menu.parts.some(p => p.hand0) ? autoP[autoP.length - 1] : null);
-    if (last) last.a = txt(Math.max(0, r2(tot - sum(menu.parts.filter(p => p !== last), p => evalAmt(p.a) || 0))));
+    const fixed = menu.parts.filter(p => p.hand0 || p === typed), autoP = menu.parts.filter(p => !fixed.includes(p));
+    let room = r2(menu.o.abs - sum(fixed, p => evalAmt(p.a) || 0));
+    const set = (p, v) => { v = r2(Math.max(0, Math.min(room, v))); p.a = txt(v); room = r2(room - v); };
+    autoP.filter(p => devuelto(p) > 0).forEach(p => set(p, devuelto(p)));
+    const resto = autoP.filter(p => !(devuelto(p) > 0));
+    resto.filter(p => chosen(p)).forEach(p => { const c = chosen(p); set(p, c.piece ? c.full : c.rest || gross(c.ref)); });
+    const sin = resto.filter(p => !chosen(p));
+    sin.forEach((p, n) => set(p, n === sin.length - 1 ? room : 0));
   }
   function drawMenu() {
     box('<h2>Asócielo usted</h2>' + bankRow(menu.o) + '<div class="bk-split">' + menu.parts.map(() => '<i></i>').join('') + '<i class="rest"></i></div>' +
@@ -384,7 +408,7 @@
         (p.kind === 'debia' || p.kind === 'deben' ? '<input class="input" data-bk="who" data-i="' + i + '" placeholder="¿A quién?" value="' + esc(p.who) + '">' : '') +
         picker(p, i) +
         (p.u === '' && (p.kind === 'mio' || p.kind === 'deben') ? '<select class="input" data-bk="cat" data-i="' + i + '" aria-label="En qué fue"><option value="">¿En qué?</option>' + fin().cats.map(c => '<option' + (c === p.cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' : '') +
-        (p.u !== null && (p.kind === 'mio' || p.kind === 'deben') && (!chosen(p) || chosen(p).pre !== 'a') ? bizums(p, i) : '') +
+        ((p.kind === 'deben' || (p.u !== null && p.kind === 'mio')) && (!chosen(p) || chosen(p).pre !== 'a') ? bizums(p, i) : '') +
         '<p class="note bk-eff" data-eff="' + i + '">' + effect(p) + '</p></div>').join('') +
       '<p class="note" id="bkLeft"></p><button type="button" class="btn small ghost" data-act="bkAdd">+ Partir en más</button><div class="wiz-btns">' + btn('bkSave', '', 'Guardar') + btn('bkBack', '', 'Volver a la lista', 'ghost') + '</div>');
     total();
@@ -402,13 +426,14 @@
     const plan = [];
     for (const p of menu.parts) {
       if (!(evalAmt(p.a) > 0)) return 'Cada parte necesita un importe.';
-      if (p.u === null) return 'Elija a qué gasto corresponde.';
-      if (p.u === '' && (p.kind === 'mio' || p.kind === 'deben') && !p.cat) return 'Elija en qué fue.';
+      const solo = nada(p);
+      if (p.u === null && !solo) return 'Elija a qué gasto corresponde.';
+      if (p.u === '' && (p.kind === 'mio' || p.kind === 'deben') && !p.cat && !solo) return 'Elija en qué fue.';
       const mine = p.kind === 'mio' || p.kind === 'deben';
       const s = sums(mine ? p : Object.assign({}, p, { ins: [], hand: '' }));
       if (p.u && !s.found) return 'Ese gasto ya no está.';
       if (s.net < 0 || (s.now !== null && s.now < 0)) return 'Los Bizum suman más que el gasto.';
-      plan.push({ p, s, mine });
+      plan.push({ p, s, mine, solo });
     }
     const ids = (m.audIds = m.audIds || []), linked = [];
     // Deja el importe con la cuenta a la vista («91,39-30-30») y la lista de Bizum
@@ -419,9 +444,9 @@
       }
       s.fresh.forEach(b => (x.back = x.back || []).push({ id: uid(), who: b.who, amount: b.amount, date: b.date }));
     };
-    for (const { p, s, mine } of plan) {
+    for (const { p, s, mine, solo } of plan) {
       const amount = s.total, found = s.found, who = p.who.trim();
-      if (found) linked.push(found);
+      if (found) { linked.push(found); if (mine) anota(m, found.ref.id, o.desc, s.net, o.date); }
       if (found && found.piece) (m.audPz = m.audPz || []).push(found.v.slice(2));
       if (!mine) {
         // No es gasto: si estaba apuntado como gasto, se le quita esa parte
@@ -434,7 +459,7 @@
       } else if (found) {
         if (s.now !== null) setBack(found.ref, s.now, s);
         if (p.kind === 'deben') found.ref.note = ((found.ref.note || '') + ' · me lo devuelve ' + who).trim();
-      } else {
+      } else if (!solo) {
         const w = findWeek(o.date), month = w ? fin().months[w.key] : m;
         const x = { id: uid(), week: w ? w.i : 0, cat: p.cat, note: (p.kind === 'deben' ? 'Me lo devuelve ' + who + ' · ' : '') + (o.desc || ''), date: o.date };
         setAmount(x, [txt(amount)].concat(s.fresh.map(b => txt(b.amount))).join('-'));
@@ -479,8 +504,8 @@
     bkEdit(el) { const o = aud.missing[el.dataset.i]; if (o) edit(o, null); },
     bkOpen(el) { const p = menu.parts[el.dataset.i]; p.open = !p.open; menu.vista.delete(p); drawMenu(); },
     bkPick(el) { const p = menu.parts[el.dataset.i]; p.u = el.dataset.v; p.open = false; spread(); drawMenu(); },
-    bkIn(el) { const p = menu.parts[el.dataset.i], n = Number(el.dataset.v), j = p.ins.indexOf(n); if (j < 0) p.ins.push(n); else p.ins.splice(j, 1); drawMenu(); },
-    bkKind(el) { const p = menu.parts[el.dataset.i]; p.kind = el.dataset.v; p.u = null; p.open = true; p.ins = []; p.hand = ''; drawMenu(); },
+    bkIn(el) { const p = menu.parts[el.dataset.i], n = Number(el.dataset.v), j = p.ins.indexOf(n); if (j < 0) p.ins.push(n); else p.ins.splice(j, 1); spread(); drawMenu(); },
+    bkKind(el) { const p = menu.parts[el.dataset.i]; p.kind = el.dataset.v; p.u = null; p.open = true; p.ins = []; p.hand = ''; if (p.kind === 'deben') menu.open.add(el.dataset.i + 'bz'); spread(); drawMenu(); },
     bkAdd() { menu.parts.push(Object.assign(part(menu.o), { a: '0' })); spread(); drawMenu(); },
     bkDel(el) { menu.parts.splice(Number(el.dataset.i), 1); menu.open = new Set(); if (menu.parts.length === 1) { menu.parts[0].a = txt(menu.o.abs); menu.parts[0].hand0 = false; } else spread(); drawMenu(); },
     bkBack() { menu = null; audWizShow(); },
@@ -494,6 +519,7 @@
     const el = e.target; if (!menu || !el.dataset || !el.dataset.bk) return;
     menu.parts[el.dataset.i][el.dataset.bk] = el.value;
     if (el.dataset.bk === 'a') { const p = menu.parts[el.dataset.i]; p.hand0 = true; spread(p); $$('[data-bk="a"]').forEach(x => { if (x !== el) x.value = menu.parts[x.dataset.i].a; }); }
+    if (el.dataset.bk === 'hand') { spread(); $$('[data-bk="a"]').forEach(x => { x.value = menu.parts[x.dataset.i].a; }); }
     if (el.dataset.bk === 'a' || el.dataset.bk === 'hand') total();
   });
   document.addEventListener('change', e => {
