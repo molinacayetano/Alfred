@@ -197,11 +197,16 @@ function repasoSolve(rows, key) {
   });
   // Ayuda a casa: el asunto del Bizum dice qué ticket descontó («menos ticket Mercadona»)
   const casa = free().find(i => i.pre === 'a' && /ayuda a casa/i.test(i.name));
+  let other = null;
   if (casa) left(r => r.amount < 0 && /bizum|transfer/i.test(r.desc) && r.date >= per.from && r.date <= addDays(per.to, 10)).some(b => {
     const x = plain(b.desc).match(/concepto:?.*?\b(?:menos|descontando|quitando|sin contar)\b(.*)$/); if (!x) return false;
     const t = left(r => r.amount < 0 && isShop(r) && r.date <= b.date && diffDays(r.date, b.date) <= 14 && audOverlap(r.desc, x[1]) && !free().some(i => i.pre !== 'a' && Math.abs(i.amt + r.amount) < 0.11)).sort((p, q) => q.date.localeCompare(p.date))[0];
     if (!t) return false;
-    take([b, t], 'Ayuda a casa: ' + money(-t.amount) + ' en compras y ' + money(-b.amount) + ' por Bizum', [casa]); return true;
+    // Lo de casa es lo que falta hasta la ayuda del mes; el resto del ticket era para otra cosa
+    const home = r2(casa.amt + b.amount), rest = r2(-t.amount - home), mixed = home > 0 && rest > 0.5;
+    take([b, t], 'Ayuda a casa: ' + money(mixed ? home : -t.amount) + ' en compras y ' + money(-b.amount) + ' por Bizum', [casa]);
+    if (mixed && done.has(t)) other = { g: auto[auto.length - 1], rest };
+    return true;
   });
   // 8. Un viaje o un sitio: los pagos que lo nombran suman ese gasto, solo o con algo de la semana
   free().filter(i => i.pre === 'e').forEach(i => {
@@ -243,6 +248,12 @@ function repasoSolve(rows, key) {
     tryOut(0, [], full);
     });
     if (best && buys.length > 1) take(all.filter(r => !best.out.includes(r)), 'Regalos: compras menos Bizum. Tiene apuntados ' + money(best.goal) + (best.skip ? '; no veo «' + best.skip.name + '»' : ''), g.filter(i => i !== best.skip));
+  }
+  // El resto de ese ticket: si solo queda un regalo sin pagos, es suyo
+  if (other) {
+    const g = gifts().filter(i => i.amt >= other.rest - 0.5), one = g.length === 1 ? g[0] : null;
+    other.g.txt += '. Los otros ' + money(other.rest) + ' del ticket: ' + (one ? '«' + one.name + '»' : 'no son de casa');
+    if (one) { ids.add(one.ref.id); other.g.items.push(one.ref.id); auto.forEach(x => { x.txt = x.txt.replace('; no veo «' + one.name + '»', ''); }); }
   }
   return { auto, done, ids: [...ids] };
 }

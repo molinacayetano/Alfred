@@ -1,5 +1,5 @@
 // Primero la red (para recibir novedades); sin conexión, la copia guardada de ESTA versión.
-const CACHE = 'alfred-90';
+const CACHE = 'alfred-91';
 const EXTRA = ['manifest.webmanifest', 'icono-192.png', 'fuentes/outfit.woff2'];
 // Al instalar se guarda la aplicación entera. Si falta un archivo, sigue la versión anterior.
 async function guardaTodo() {
