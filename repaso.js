@@ -197,6 +197,8 @@ function repasoTry(rows, key, loose) {
   // 4. Traspasos a los ahorros: los apartados del sueldo y de la paga extra
   // El concepto nombra sus propios apartados («Viajes, Amz, Coche»): manda el concepto, aunque no cuadre al céntimo.
   // Vale aunque el apartado ya estuviera unido en otra revisión. Primero los que cuadran justo.
+  // Lo que pasó con el botón «Pasar desde Santander»
+  ((S.trade || {}).movs || []).filter(x => x.san && x.date).forEach(x => { const o = left(r => moved(r) && Math.abs(r.amount + x.amount) < 0.01 && Math.abs(diffDays(x.date, r.date)) <= 5)[0]; if (o) take([o], 'Pasado a Trade Republic: ' + trLabel(x.pot)); });
   const mine = m.alloc.filter(a => !isWeekly(a) && !noTransfer(a)).map(a => ({ pre: 'a', ref: a, name: a.name, amt: xferAmt(key, a) })).concat((m.extra ? m.extra.items : []).filter(i => extraPot(i)).map(i => ({ pre: 'x', ref: i, name: i.name, amt: i.amount }))).filter(i => i.amt > 0);
   [true, false].forEach(justo => left(r => r.amount < 0 && moved(r) && inside(r)).forEach(o => {
     const c = plain(o.desc).split(/concepto:?\s*/)[1]; if (!c) return;

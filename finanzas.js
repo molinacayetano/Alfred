@@ -711,6 +711,7 @@ function santanderParts(key) {
     ['Saldo semanal del mes anterior', carryInfo(m).on ? carryInfo(m).week : m.carry || 0],
     ...mesesSinHacer(key).map(k => ['Transferencias de ' + monthLabel(k).toLowerCase() + ' sin hacer', sum(sinHacer(k), x => x.amount)]),
     ...finKeys().filter(k => k <= key && fin().months[k].bankAdj).map(k => [(fin().months[k].bankAdj.v < 0 ? 'Falta, según el banco' : 'Sin repartir, según el banco') + ' (' + monthLabel(k).toLowerCase() + ')', fin().months[k].bankAdj.v]),
+    ['Pasado a Trade Republic con el botón', r2(-sum(sanMovs(key), x => x.amount))],
     ['Pagos del banco aún sin apuntar', r2(sum(finKeys().filter(k => k <= key), k => sum(bankLate(k, k < key), x => x.a)))],
     ['Paga extra: lo que sigue en el banco', ex ? r2(ex.income - exDone - gifts) : 0],
     ['Préstamo (sale a primeros de mes)', -loan],
@@ -723,6 +724,8 @@ function santanderParts(key) {
 }
 // El mes que manda hoy en el banco: el último que ya ha empezado, aunque su primera semana cuente en el anterior.
 const mesBanco = key => finKeys().filter(k => k + '-01' <= today()).pop() || key;
+// Traspasos de Santander a una hucha hechos con el botón, hasta el final de ese mes
+const sanMovs = key => ((S.trade || {}).movs || []).filter(x => x.san && x.date && x.date.slice(0, 7) <= key);
 // Movimientos del final del extracto que son de la primera semana del mes siguiente y nadie ha apuntado todavía
 function bankLate(key, onlyOut) {
   const l = fin().months[key].bankLate || [], n = fin().months[addMonths(key + '-01', 1).slice(0, 7)]; if (!l.length) return [];

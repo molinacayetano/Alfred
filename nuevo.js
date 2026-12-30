@@ -107,7 +107,7 @@
     return '<section class="card"><h3>Sus huchas</h3><div class="ct-jars">' + t.pots.map(x => '<button class="ct-jar" data-act="finPot" data-name="' + esc(x.p.pot) + '" style="--c:' + F[x.k] + '">' + (x.b ? '<i style="height:' + Math.max(12, Math.min(82, x.b.balance / max * 82)) + '%"></i>' : '') + '<span>' + x.p.icon + '</span><b>' + (x.b ? money(x.b.balance) : 'Poner saldo') + '</b><small>' + x.p.label + '</small></button>').join('') + '</div>' +
       t.pots.map(x => { const list = m.alloc.filter(a => a.name === x.p.pot && a.amount); return list.length ? line('Este mes a ' + x.p.label, money(sum(list, a => a.amount))) : ''; }).join('') +
       (t.pend ? line('Sin organizar', money(t.pend)) : '') + (t.outside ? line('Fuera de Trade Republic', '−' + money(t.outside)) : '') +
-      '<div class="btn-row"><button class="btn" data-act="finSec" data-s="tr">Abrir Trade Republic ›</button></div></section>';
+      '<div class="btn-row"><button class="btn" data-act="finSec" data-s="tr">Abrir Trade Republic ›</button><button class="btn ghost" data-act="trSan">Pasar desde Santander</button></div></section>';
   }
   const detail = key => front === 0 ? salDetail(key) : front === 1 ? loanDetail() : front === 2 ? trDetail(key) : invDetail();
 

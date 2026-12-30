@@ -31,6 +31,8 @@ function trApply(m, sign) {
   p.balance = r2(p.balance + sign * m.amount); p.date = today(); delete p.formula;
 }
 function trAdd(m) { trade().movs.push(m); trApply(m, 1); }
+// La hoja de cuentas recibe lo mismo
+const sanCola = (m, sign) => { if (m.san && TR_POTS[m.pot] && typeof cuQueue === 'function') cuQueue(TR_POTS[m.pot].pot, r2(sign * m.amount)); };
 function trRemove(m) { trApply(m, -1); const t = trade(); t.movs.splice(t.movs.indexOf(m), 1); }
 function trChange(m, patch) { trApply(m, -1); Object.assign(m, patch); trApply(m, 1); }
 const trSince = date => { const s = trade().since; return !s || !date || date > s; };
@@ -240,6 +242,8 @@ function trPrepare() {
 // Traspasos que ya sumó al marcar ✓ en el reparto o en la paga extra: no se cuentan otra vez
 function trSkipTicked() {
   const ticked = []; Object.values(fin().months).forEach(m => m.alloc.concat(m.extra ? m.extra.items : []).forEach(a => { if (a.done && a.done.added > 0) ticked.push({ amt: a.done.added, date: a.done.date, used: false }); }));
+  // Lo que pasó desde Santander con el botón ya está sumado
+  trade().movs.filter(m => m.san).forEach(m => ticked.push({ amt: m.amount, date: m.date, used: false }));
   trImp.items.filter(x => x.amount > 0 && x.pot === 'pendiente' && /transfer/i.test(x.desc)).forEach(x => {
     const h = typeof repSubset === 'function' && repSubset(ticked.filter(a => !a.used && Math.abs(diffDays(a.date, x.date)) <= 12), x.amount, 0.5, 6, true);
     if (h) { h.forEach(a => { a.used = true; }); Object.assign(x, { pot: 'ignorar', cat: '', why: '' }); }
@@ -331,7 +335,7 @@ function trBalanceCard() {
 function trFileCard() {
   const empty = !trade().movs.length;
   return '<section class="card"><h3>Extractos y archivos</h3><p class="note">' + (empty ? 'La primera vez, cargue su archivo «trade-republic.json». Después, los extractos del mes en PDF, Excel o CSV.' : 'Suba el extracto del mes en PDF, Excel o CSV. Yo coloco lo que reconozco y le pregunto el resto.') + '</p>' +
-    '<div class="btn-row">' + fileButton('📎 Cargar archivo', '') + '<button class="btn ghost" data-act="trNew">+ Movimiento a mano</button></div></section>';
+    '<div class="btn-row">' + fileButton('📎 Cargar archivo', '') + '<button class="btn ghost" data-act="trNew">+ Movimiento a mano</button><button class="btn ghost" data-act="trSan">Pasar desde Santander</button></div></section>';
 }
 function trPendingCard() {
   const list = trade().movs.filter(m => m.pot === 'pendiente');
@@ -422,6 +426,15 @@ Object.assign(ACTIONS, {
   trMonth(el) { trMonth = el.dataset.k; render(); },
   trSave() { trSaveImport(); },
   trCancel() { trImp = null; render(); },
+  // De Santander a una hucha: suma aquí y resta allí, de una vez
+  trSan() {
+    openModal('Pasar desde Santander', '<p class="note">Suma en Trade Republic y resta en Santander.</p>' + field('Importe (€)', moneyInput('amount', '', 'required')) +
+      field('Apartado', '<select class="input" name="pot">' + opts(Object.keys(TR_POTS).map(k => [k, TR_POTS[k].label]), 'amazon') + '</select>') + field('Fecha', inp('date', today(), 'type="date" required')), fd => {
+      const v = evalAmt(fd.get('amount')); if (!(v > 0)) { toast('Importe no válido'); return false; }
+      const m = { id: uid(), san: true, apply: true, src: 'manual', amount: r2(v), pot: fd.get('pot'), cat: 'Aportación', desc: 'Desde Santander', date: fd.get('date') };
+      trAdd(m); sanCola(m, 1); save(); render(); toast('Hecho. ' + trLabel(m.pot) + ': ' + money(trBal(m.pot).balance));
+    }, 'Pasar');
+  },
   trNew() {
     openModal('Nuevo movimiento', movForm({ pot: trPot === 'ignorar' ? 'amazon' : trPot, date: today() }), fd => {
       const v = readMov(fd); if (!v) return false;
@@ -430,12 +443,12 @@ Object.assign(ACTIONS, {
   },
   trEdit(el) {
     const m = trade().movs.find(x => x.id === el.dataset.id);
-    openModal('Editar movimiento', movForm(m), fd => { const v = readMov(fd); if (!v) return false; trChange(m, v); save(); render(); });
+    openModal('Editar movimiento', movForm(m), fd => { const v = readMov(fd); if (!v) return false; sanCola(m, -1); trChange(m, v); if (m.san && !(m.amount > 0 && TR_POTS[m.pot] && m.date)) delete m.san; sanCola(m, 1); save(); render(); });
   },
   trDel(el) {
     const m = trade().movs.find(x => x.id === el.dataset.id); if (!m) return;
-    trRemove(m); save(); render();
-    conVuelta('Borrado: ' + (m.desc || 'movimiento') + ', ' + signed(m.amount), () => { if (!trade().movs.some(x => x.id === m.id)) trAdd(m); });
+    trRemove(m); sanCola(m, -1); save(); render();
+    conVuelta('Borrado: ' + (m.desc || 'movimiento') + ', ' + signed(m.amount), () => { if (!trade().movs.some(x => x.id === m.id)) { trAdd(m); sanCola(m, 1); } });
   }
 });
 document.addEventListener('change', e => {

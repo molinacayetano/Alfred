@@ -95,6 +95,7 @@
     exp -= sum(tick, x => x.amount);
     exp += sum(m.spends.concat(m.expenses).filter(x => x.date && x.date > cut), x => x.amount); // apuntado después del extracto
     exp += sum(m.alloc.filter(a => a.done && a.done.date > cut && !noTransfer(a) && !seen.has(a.id)), a => xferAmt(key, a)) + sum((m.extra ? m.extra.items : []).filter(i => i.done && i.done.date > cut && !noExtraTick(i) && !seen.has(i.id)), i => i.amount);
+    exp += sum(sanMovs(key).filter(x => x.date > cut), x => x.amount);
     const lateSum = r2(sum(late, r => r.amount)), first = !finKeys().some(k => k < key && fin().months[k].bankAdj);
     const prev = aud.outside.filter(r => r.date < aud.per.from), open = r2(c.bal - sum(aud.rows, r => r.amount) + sum(prev, r => r.amount));
     return { bank, cut, exp: r2(exp), tick, late, lateSum, adj: r2(bank - exp - lateSum), open: first ? open : null, big: prev.filter(r => Math.abs(r.amount) >= 50) };
