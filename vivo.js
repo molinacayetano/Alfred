@@ -237,7 +237,7 @@ const V = (function () {
   /* El gasto vuela a su anillo y se puede deshacer */
   const gasto = ACTIONS.plusSpend;
   ACTIONS.plusSpend = el => {
-    const w = findWeek(today()), l = w && fin().months[w.key].spends, antes = l && l.length, r = el.getBoundingClientRect();
+    const d = plus && plusFecha(), w = d && findWeek(d), l = w && fin().months[w.key].spends, antes = l && l.length, r = el.getBoundingClientRect();
     gasto(el); if (!l || l.length === antes) return;
     const s = l[l.length - 1], fin_ = () => { const m = fin().months[w.key]; m.spends = m.spends.filter(x => x.id !== s.id); };
     V.vuela(money(s.amount), r); V.deshacer(s.cat + ', ' + money(s.amount), fin_); document.getElementById('toast').classList.remove('show');

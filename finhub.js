@@ -40,7 +40,7 @@ function finParts(kind, key) {
   if (kind === 'pots') return Object.assign(fix(Object.entries(f.pots).map(([n, p]) => ({ n, v: p.balance })).filter(x => x.v > 0), 'Ahorrado', null, 'del ahorro'), { title: 'Dinero en cada cuenta de ahorro' });
   if (kind === 'loan') {
     const l = f.loan, left = Math.max(0, l.left - (labX || 0)), paid = Math.max(0, l.initial - left);
-    return Object.assign(fix([{ n: 'Ya pagado', v: paid, c: '#4FD1B5' }, { n: 'Pendiente', v: left, c: '#FF7C8E' }], labX > 0 ? 'Con el adelanto' : 'Préstamo', l.initial, 'del préstamo'), { title: labX > 0 ? 'Préstamo pagado con su adelanto de prueba' : 'Cuánto del préstamo está pagado' });
+    return Object.assign(fix([{ n: 'Ya pagado', v: paid, c: 'var(--aho)' }, { n: 'Pendiente', v: left, c: 'var(--coc)' }], labX > 0 ? 'Con el adelanto' : 'Préstamo', l.initial, 'del préstamo'), { title: labX > 0 ? 'Préstamo pagado con su adelanto de prueba' : 'Cuánto del préstamo está pagado' });
   }
   return null;
 }
@@ -104,7 +104,7 @@ function cmpRows(cfg) {
     const good = o[2] ? d >= 0 : d <= 0;
     return '<div class="cmp-row"><div class="cmp-top"><span>' + esc(o[1]) + '</span><span class="' + (d === 0 ? '' : good ? 'pos' : 'neg') + '">' + (d > 0 ? '+' : '') + money(d) + (vb ? ' · ' + (d > 0 ? '+' : '') + pct(d / Math.abs(vb) * 100).replace(/^-/, '−') : '') + '</span></div>' +
       '<div class="cmp-bar"><i style="width:' + Math.abs(va) / mx * 100 + '%;background:var(--accent)"></i></div><small>' + monthLabel(cfg.a) + ': ' + money(va) + '</small>' +
-      '<div class="cmp-bar"><i style="width:' + Math.abs(vb) / mx * 100 + '%;background:#6F7C9C"></i></div><small>' + monthLabel(cfg.b) + ': ' + money(vb) + '</small></div>';
+      '<div class="cmp-bar"><i style="width:' + Math.abs(vb) / mx * 100 + '%;background:var(--muted)"></i></div><small>' + monthLabel(cfg.b) + ': ' + money(vb) + '</small></div>';
   }).join('');
 }
 function finCmpCard(key) {
@@ -142,7 +142,7 @@ function loanChart(w, h) {
   const c = loanCurve(); if (!c) return '';
   const step = Math.max(1, Math.ceil(c.length / 36)), vals = c.filter((_, i) => i % step === 0 || i === c.length - 1);
   const l = fin().loan;
-  return finLine(vals, w, h, '#7AA2FF', (i, v) => (i * step >= c.length ? c.length - 1 : i * step) + ' meses: quedarían ' + money(v));
+  return finLine(vals, w, h, 'var(--accent)', (i, v) => (i * step >= c.length ? c.length - 1 : i * step) + ' meses: quedarían ' + money(v));
 }
 
 /* ---------- Pantallas ---------- */
@@ -158,7 +158,7 @@ function finHub(key) {
   if (typeof TR_POTS !== 'undefined') { const t = trade(); trTotal = r2(sum(Object.keys(TR_POTS), k => (trBal(k) ? trBal(k).balance : 0)) + sum(t.movs.filter(x => x.pot === 'pendiente' && x.apply), x => x.amount) - (typeof cuOutside === 'function' ? cuOutside() : 0)); }
   return '<div class="fin-tiles">' +
     finTile(FIN_SECS[0], '<div class="ft-big' + (santanderNow(key) < 0 ? ' neg' : '') + '">' + money(santanderNow(key)) + '</div><small>debería haber en Santander · ' + monthLabel(key).toLowerCase() + ' <span class="link" data-act="santInfo" data-key="' + key + '">ver desglose</span></small>' +
-      (week ? '<small>Esta semana quedan <b class="' + (week.left < 0 ? 'neg' : 'pos') + '">' + money(week.left) + '</b></small>' : '') + finSpark(monthly, '#4FD1B5', 240, 60) + '<small class="cap">Lo que fue cada mes de ' + year + '</small>') +
+      (week ? '<small>Esta semana quedan <b class="' + (week.left < 0 ? 'neg' : 'pos') + '">' + money(week.left) + '</b></small>' : '') + finSpark(monthly, 'var(--aho)', 240, 60) + '<small class="cap">Lo que fue cada mes de ' + year + '</small>') +
     finTile(FIN_SECS[1], '<div class="ft-big">' + (loan.left == null ? '—' : money(loan.left)) + '</div><small>pendiente' + (loan.payment ? ' · cuota ' + money(loan.payment) : '') + '</small>' + (paid != null ? '<div class="progress"><div style="width:' + Math.max(2, paid) + '%"></div></div><small class="cap">Pagado: ' + pct(paid) + '</small>' : '')) +
     finTile(FIN_SECS[2], '<div class="ft-big">' + (amz ? money(amz.balance) : 'Sin saldo') + '</div><small>Amazon' + (amz ? ' · a ' + fmtShortY(amz.date) : ' · falta ponerlo') + '</small>' + (trTotal == null ? '' : '<small class="cap">Total en Trade Republic: ' + money(trTotal) + '</small>')) + '</div>';
 }
@@ -226,9 +226,9 @@ function labChart(w, h) {
     return '<path d="M' + d + '" fill="none" stroke="' + color + '" stroke-width="3"/>' + idx.map(i => '<circle cx="' + X(i) + '" cy="' + Y(c[i]) + '" r="6" fill="' + color + '" data-tip="' + esc(label + ' · ' + at(i) + ' (cuota ' + i + '): quedan ' + money(c[i])) + '"/>').join('');
   };
   return '<svg class="linechart" viewBox="0 0 ' + w + ' ' + h + '"><line x1="30" y1="' + (h - 24) + '" x2="' + (w - 20) + '" y2="' + (h - 24) + '" stroke="var(--line)"/>' +
-    draw(st.c0, '#8C95A8', 'Como ahora') + (st.c1 ? draw(st.c1, '#4FD1B5', labMode === 'short' ? 'Acabando antes' : 'Pagando menos') : '') + '</svg>' +
-    '<div class="legend lab-leg"><div><i style="background:#8C95A8"></i><span>Como ahora</span><b>' + at(st.c0.length - 1) + '</b></div>' +
-    (st.c1 ? '<div><i style="background:#4FD1B5"></i><span>' + (labMode === 'short' ? 'Acabando antes' : 'Pagando menos') + '</span><b>' + at(st.c1.length - 1) + '</b></div>' : '') + '</div>';
+    draw(st.c0, 'var(--muted)', 'Como ahora') + (st.c1 ? draw(st.c1, 'var(--aho)', labMode === 'short' ? 'Acabando antes' : 'Pagando menos') : '') + '</svg>' +
+    '<div class="legend lab-leg"><div><i style="background:var(--muted)"></i><span>Como ahora</span><b>' + at(st.c0.length - 1) + '</b></div>' +
+    (st.c1 ? '<div><i style="background:var(--aho)"></i><span>' + (labMode === 'short' ? 'Acabando antes' : 'Pagando menos') + '</span><b>' + at(st.c1.length - 1) + '</b></div>' : '') + '</div>';
 }
 function labOut(key) {
   const st = labState(), l = st.l, r = st.r, base = l.date || today();

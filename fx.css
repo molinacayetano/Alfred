@@ -1,7 +1,7 @@
 /* ===== Paletas: azul noche (en styles.css), océano, esmeralda y grafito ===== */
-html[data-tema="oceano"]    { --bg:#06181F; --card:#0D2631; --card2:#143543; --line:#1F4A5A; --text:#E9FBFB; --text2:#C3E4E6; --muted:#84AEB6; --accent:#3DDBD9; --accent2:#22B8B6; }
-html[data-tema="esmeralda"] { --bg:#06150F; --card:#0E261B; --card2:#163727; --line:#224C37; --text:#ECFFF5; --text2:#CBEBDB; --muted:#8AB5A0; --accent:#5EE6A0; --accent2:#3CC481; }
-html[data-tema="grafito"]   { --bg:#0F1012; --card:#191B1F; --card2:#24272D; --line:#353A42; --text:#F4F5F7; --text2:#D5D8DD; --muted:#9AA0AA; --accent:#F2F3F5; --accent2:#C9CDD3; }
+html[data-tema="oceano"]    { --bg:#06181F; --card:#0D2631; --card2:#143543; --line:#1F4A5A; --text:#E9FBFB; --text2:#C3E4E6; --muted:#84AEB6; --accent:#3DDBD9; --accent2:#22B8B6; --ok:#4FE3B0; --warn:#F0C15C; --danger:#FF8272; }
+html[data-tema="esmeralda"] { --bg:#06150F; --card:#0E261B; --card2:#163727; --line:#224C37; --text:#ECFFF5; --text2:#CBEBDB; --muted:#8AB5A0; --accent:#5EE6A0; --accent2:#3CC481; --ok:#5EE6A0; --warn:#E9C45A; --danger:#FF7D7D; }
+html[data-tema="grafito"]   { --bg:#0F1012; --card:#191B1F; --card2:#24272D; --line:#353A42; --text:#F4F5F7; --text2:#D5D8DD; --muted:#9AA0AA; --accent:#F2F3F5; --accent2:#C9CDD3; --ok:#7FD6A8; --warn:#E0B25E; --danger:#F07F74; }
 .brand-mark { background: var(--card2); }
 .row + .row, .alert + .alert, .fecha + .fecha, .maint + .maint, .plan-row + .plan-row { border-top-color: var(--line); }
 

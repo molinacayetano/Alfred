@@ -191,7 +191,7 @@
   };
   // Pasar de pestaña con el dedo (salvo en lo que ya se arrastra)
   let sx = null, sy = 0;
-  document.addEventListener('pointerdown', e => { sx = e.pointerType !== 'mouse' && finSec === 'sal' && currentView() === 'finanzas' && finTab !== 'trade' && e.target.closest('#view') && !e.target.closest('input,select,textarea,svg,.sem-tabs,.v-mesa,.v-ran,.gcurve,.v-sem2') ? e.clientX : null; sy = e.clientY; });
+  document.addEventListener('pointerdown', e => { sx = e.pointerType !== 'mouse' && finSec === 'sal' && currentView() === 'finanzas' && finTab !== 'trade' && e.target.closest('#view') && !e.target.closest('input,select,textarea,svg,.sem-tabs,.v-mesa,.v-ran,.gcurve,.v-sem2,.m5') ? e.clientX : null; sy = e.clientY; });
   document.addEventListener('pointerup', e => { if (sx == null) return; const d = e.clientX - sx; sx = null; if (Math.abs(d) < 80 || Math.abs(e.clientY - sy) > 50) return; const i = TAB.findIndex(t => t[0] === finMode) - Math.sign(d); if (TAB[i]) { finMode = TAB[i][0]; render(); } });
   document.addEventListener('pointercancel', () => { sx = null; });
   // La pastilla se coloca sola en las pestañas pintadas por la pantalla

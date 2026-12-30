@@ -199,3 +199,38 @@ button.vk { cursor: pointer; }
 @media (max-width: 480px) { .s.v-seg button { flex: 1 1 0; min-width: 0; padding-inline: 4px; white-space: normal; line-height: 1.2; font-size: 14px; } }
 .modal-actions { justify-content: center; } .modal-box h2 { text-align: center; }
 .ci + .btn-row { margin-top: 10px; }
+
+/* ---------- alfred-84: barras de la semana, cajitas del mes, fichas y esferas ---------- */
+.d2 { display: grid; grid-template-columns: repeat(7, 1fr); height: 158px; margin: 6px 0 10px; }
+.d2 button { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: 4px; min-width: 0; padding: 6px 0; border: 0; border-radius: 14px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.d2 small { font-size: 13px; } .d2 .pi { align-self: stretch; width: 10px; border-radius: 9px; background: var(--card2); display: flex; align-items: flex-end; overflow: hidden; }
+.d2 .pi i { width: 100%; height: var(--h); border-radius: 9px; background: var(--hab-l); }
+.d2 .on { background: var(--card2); } .d2 .on .pi { background: var(--bg); }
+.d2 .fut .pi i { background: repeating-linear-gradient(0deg, var(--muted) 0 4px, transparent 4px 8px); opacity: .6; }
+.d2 .es-hoy small { color: var(--text); font-weight: 600; }
+.d2.nace .pi i { animation: d2-sube .7s cubic-bezier(.2,.9,.2,1) backwards; } @keyframes d2-sube { from { height: 0; } }
+.m5 { touch-action: pan-y; text-align: center; }
+.m5-cab { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; margin-bottom: 8px; }
+.m5-cab button { height: 48px; border: 0; border-radius: 99px; background: none; color: inherit; font: inherit; font-size: 26px; cursor: pointer; }
+.m5-cab button:disabled { opacity: .25; } .m5-cab .nm { font-size: 22px; font-weight: 600; } .m5-cab .nm span { font-size: 15px; color: var(--muted); }
+.m5-col { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-bottom: 12px; }
+.m5 .v-gr { justify-content: center; }
+.m5-caj { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.m5-caj .vk { min-height: 104px; display: grid; justify-items: center; align-content: center; gap: 2px; text-align: center; transition: opacity .3s; }
+.m5-caj b { font-size: 24px; font-weight: 600; } .m5-caj .ap { opacity: .6; }
+.m5-det p { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 9px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+.m5-det p b { white-space: nowrap; }
+.m5 .entra { animation: m5-ent .4s both; } @keyframes m5-ent { from { opacity: 0; transform: translateX(var(--dx, 0)) translateY(6px); } }
+.d-fic { display: grid; gap: 8px; margin: 0 0 14px; }
+.vk.d-f { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; padding: 8px 10px 8px 12px; border-radius: 16px; }
+.d-f .d-t { display: flex; align-items: center; gap: 10px; min-height: 44px; min-width: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 0; }
+.d-f .d-t span { min-width: 0; overflow-wrap: anywhere; } .d-f small { display: block; }
+.d-f select { grid-column: 1 / -1; width: 100%; }
+.d-f.nueva { animation: m5-ent .45s cubic-bezier(.3,.9,.3,1) both; } .d-f.giro { animation: d-giro .32s ease-out; } @keyframes d-giro { from { transform: rotateX(80deg); } }
+.v-got button.v-gota { cursor: pointer; color: #fff; touch-action: manipulation; }
+.g-n { margin: 0; } .g-p { margin: 0 0 6px; }
+.g-pm { display: flex; justify-content: center; gap: 10px; } .g-pm button { width: 52px; height: 44px; border: 1px solid var(--line); border-radius: 99px; background: var(--card2); color: var(--text); font: inherit; font-size: 22px; cursor: pointer; }
+.v-cie { position: relative; isolation: isolate; overflow: hidden; }
+.v-cie::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(2px 2px at 12% 14%, #fff, transparent), radial-gradient(1.5px 1.5px at 78% 9%, #fff, transparent), radial-gradient(1.5px 1.5px at 34% 26%, #fff, transparent), radial-gradient(2px 2px at 90% 33%, #fff, transparent), radial-gradient(1.5px 1.5px at 8% 52%, #fff, transparent), linear-gradient(180deg, var(--age-a), transparent 85%); transform: translateY(-101%); transition: transform 1s cubic-bezier(.2,.9,.2,1); }
+.v-cie.ya::before { transform: none; } .v-cie.quieta::before { transition: none; } .v-cie.ya .v-rel, .v-cie.ya .v-got { pointer-events: none; }
+@media (max-width: 480px) { .semana .row { gap: 8px; } .semana .row .label { min-width: 72px; } .semana .rowcat { max-width: 34%; min-width: 0; } }

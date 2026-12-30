@@ -65,22 +65,39 @@
     }
     e.addEventListener('click', ev => { const b = ev.target.closest('[data-d]'); if (b) { noche = b.dataset.d; render(); } });
   };
+  let cerrado = '', anima = false;
+  window.addEventListener('hashchange', () => { cerrado = ''; });
   PZ.cierre = e => {
+    let tocado = false;
     const d = noche || today(), s = sueno(d), an = animo(d) || {}, ult = Object.keys(S.sueno || {}).sort().pop(), ref = s || (ult && sueno(ult)) || { de: '23:30', a: '7:30' };
     let a = aMin(ref.de) / 60, w = aMin(ref.a) / 60; const v = { e: an.e, a: an.a };
-    e.className = 'card v-cie'; e.innerHTML = '<h3>' + (d === today() ? 'Cierre del día' : 'Corregir el ' + fmtShort(d)) + '</h3><p class="note v-cen">Arrastre la luna y el sol hasta sus horas.</p><svg viewBox="0 0 240 240" class="v-rel"></svg><div class="v-cbt btn-row"><button type="button" class="btn small s1">' + (s ? 'Cambiar el sueño' : 'Guardar el sueño') + '</button></div>' +
-      '<div class="v-got">' + [['e', 'Energía'], ['a', 'Ánimo']].map(g => '<div data-g="' + g[0] + '"><div class="v-gota"><i class="v-liq"></i><i class="v-liq"></i><b></b></div><label for="g' + g[0] + '">' + g[1] + '</label><input type="range" class="v-ran" id="g' + g[0] + '" min="0" max="100" value="' + (v[g[0]] == null ? 50 : v[g[0]]) + '"></div>').join('') + '</div><input class="input fr" maxlength="200" placeholder="Una frase para recordar hoy (opcional)" aria-label="Una frase para recordar hoy" value="' + esc(an.n || '') + '"><div class="v-cbt btn-row"><button type="button" class="btn s2">Guardar el día</button></div>';
+    e.className = 'card v-cie'; e.innerHTML = '<h3>' + (d === today() ? 'Cierre del día' : 'Corregir el ' + fmtShort(d)) + '</h3><p class="note v-cen">Arrastre la luna y el sol hasta sus horas.</p><svg viewBox="0 0 240 240" class="v-rel"></svg>' +
+      '<div class="v-got">' + [['e', 'Energía'], ['a', 'Ánimo']].map(g => '<div data-g="' + g[0] + '"><button type="button" class="v-gota" aria-label="' + g[1] + ': toque a la altura que quiera"><i class="v-liq"></i><i class="v-liq"></i><b></b></button><p class="g-n">' + g[1] + '</p><p class="note g-p"></p><div class="g-pm"><button type="button" data-p="-10" aria-label="Menos ' + g[1].toLowerCase() + '">−</button><button type="button" data-p="10" aria-label="Más ' + g[1].toLowerCase() + '">+</button></div></div>').join('') + '</div><p class="note v-cen">Toque dentro de la esfera, o use − y +.</p><input class="input fr" maxlength="200" placeholder="Una frase para recordar hoy (opcional)" aria-label="Una frase para recordar hoy" value="' + esc(an.n || '') + '"><div class="v-cbt btn-row"><button type="button" class="btn s2">Guardar el día</button></div>';
     const rel = $('.v-rel', e), pt = (h, R) => { const g = h / 24 * 6.2832 - 1.5708; return [120 + Math.cos(g) * R, 120 + Math.sin(g) * R]; }, dur = () => ((w - a + 24) % 24) * 60;
     const bola = (k, h, c, i, n) => { const p = pt(h, 92); return '<g data-h="' + k + '" tabindex="0" role="slider" aria-label="' + n + '" aria-valuemin="0" aria-valuemax="24" aria-valuenow="' + h + '" aria-valuetext="' + aHora(h * 60) + '"><circle cx="' + p[0] + '" cy="' + p[1] + '" r="26" fill="transparent"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="19" style="fill:' + c + '" stroke="#fff" stroke-width="2"/><g transform="translate(' + (p[0] - 11) + ' ' + (p[1] - 11) + ') scale(.92)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + ICONS[i] + '"/></g></g>'; };
     const dib = () => { const p = pt(a, 92), q = pt(w, 92); rel.innerHTML = '<circle cx="120" cy="120" r="92" fill="none" stroke="var(--card2)" stroke-width="26"/><path d="M' + p + 'A92 92 0 ' + (dur() > 720 ? 1 : 0) + ' 1 ' + q + '" fill="none" stroke="var(--sue)" stroke-width="26" stroke-linecap="round"/>' + bola('d', a, 'var(--age-a)', 'moon', 'Hora de dormir') + bola('w', w, 'var(--coc)', 'sol', 'Hora de levantarse') + '<text x="120" y="118" text-anchor="middle" style="font-size:30px;font-weight:600;fill:var(--text)">' + hm(dur()) + '</text><text x="120" y="143" text-anchor="middle">' + aHora(a * 60) + ' a ' + aHora(w * 60) + '</text>'; };
     let ag = null; rel.onpointerdown = ev => { const g = ev.target.closest('[data-h]'); if (g) { ag = g.dataset.h; rel.setPointerCapture(ev.pointerId); } };
-    const mueve = (k, h) => { h = (h + 24) % 24; if (k === 'd') a = h; else w = h; dib(); };
+    const mueve = (k, h) => { tocado = true; h = (h + 24) % 24; if (k === 'd') a = h; else w = h; dib(); };
     rel.onpointermove = ev => { if (!ag) return; const q = rel.getBoundingClientRect(); mueve(ag, Math.round(((Math.atan2(ev.clientY - q.top - q.height / 2, ev.clientX - q.left - q.width / 2) + 7.854) % 6.2832) / 6.2832 * 288) / 12); }; rel.onpointerup = rel.onpointercancel = () => { ag = null; };
     rel.onkeydown = ev => { const g = ev.target.closest('[data-h]'), k = /Up|Right/.test(ev.key) ? 1 : /Down|Left/.test(ev.key) ? -1 : 0; if (g && k) { ev.preventDefault(); const x = g.dataset.h; mueve(x, (x === 'd' ? a : w) + k / 12); $('[data-h="' + x + '"]', rel).focus(); } }; dib();
-    $$('[data-g]', e).forEach(g => { const i = $('input', g), k = g.dataset.g, p = () => { const x = v[k]; g.style.setProperty('--c', x == null ? 'var(--card2)' : x < 35 ? 'var(--danger)' : x < 65 ? 'var(--warn)' : 'var(--ok)'); $$('.v-liq', g).forEach(l => { l.style.top = 100 - (x == null ? 50 : x) + '%'; }); $('b', g).textContent = x == null ? '—' : x + ' %'; }; V.rango(i); i.addEventListener('input', () => { v[k] = +i.value; p(); }); p(); });
-    const guarda = (el, txt) => { save(); V.chispasEn(el); render(); toast(txt); };
-    $('.s1', e).onclick = ev => { const m = Math.round(dur()); if (m < 30) return toast('Mueva la luna y el sol primero.'); noche = d; S.sueno = Object.assign({}, S.sueno, { [d]: { min: m, de: aHora(a * 60), a: aHora(w * 60) } }); guarda(ev.target, 'Sueño guardado: ' + hm(m)); };
-    $('.s2', e).onclick = ev => { const n = $('.fr', e).value.trim(); if (v.e == null && v.a == null && !n) return toast('Mueva primero energía o ánimo.'); const x = {}; if (v.e != null) x.e = v.e; if (v.a != null) x.a = v.a; if (n) x.n = n; S.animo = Object.assign({}, S.animo, { [d]: x }); guarda(ev.target, 'Día guardado'); };
+    const pal = x => x < 20 ? 'Por los suelos' : x < 40 ? 'Flojo' : x < 60 ? 'Normal' : x < 80 ? 'Bien' : 'A tope';
+    $$('[data-g]', e).forEach(g => {
+      const k = g.dataset.g, bola = $('.v-gota', g);
+      const p = () => { const x = v[k]; g.style.setProperty('--c', x == null ? 'var(--card2)' : x < 35 ? 'var(--danger)' : x < 65 ? 'var(--warn)' : 'var(--ok)'); $$('.v-liq', g).forEach(l => { l.style.top = 100 - (x == null ? 40 : x) + '%'; }); $('b', g).textContent = x == null ? '—' : x + ' %'; $('.g-p', g).textContent = x == null ? 'Sin poner' : pal(x); };
+      bola.onclick = ev => { const q = bola.getBoundingClientRect(); v[k] = ev.detail ? lim(Math.round((1 - (ev.clientY - q.top) / q.height) * 10) * 10, 0, 100) : lim((v[k] == null ? 40 : v[k]) + 10, 0, 100); p(); };
+      $$('[data-p]', g).forEach(b => { b.onclick = () => { v[k] = lim((v[k] == null ? 50 : v[k]) + Number(b.dataset.p), 0, 100); p(); }; }); p();
+    });
+    const noche_ = () => { e.classList.add('ya'); $('h3', e).textContent = d === today() ? 'Descanse, señor.' : 'Día guardado'; $('.s2', e).textContent = 'Corregir'; $('.fr', e).disabled = true; };
+    if (cerrado === d) { if (!anima) e.classList.add('quieta'); noche_(); if (anima) { e.classList.remove('ya'); e.getBoundingClientRect(); e.classList.add('ya'); anima = false; } }
+    $('.s2', e).onclick = ev => {
+      if (cerrado === d) { cerrado = ''; return render(); }
+      const n = $('.fr', e).value.trim(), m = Math.round(dur()), sueña = tocado && m >= 30;
+      if (v.e == null && v.a == null && !n && !sueña) return toast('Mueva la luna, el sol o las esferas primero.');
+      noche = d; cerrado = d; anima = true;
+      if (sueña) S.sueno = Object.assign({}, S.sueno, { [d]: { min: m, de: aHora(a * 60), a: aHora(w * 60) } });
+      if (v.e != null || v.a != null || n) { const x = {}; if (v.e != null) x.e = v.e; if (v.a != null) x.a = v.a; if (n) x.n = n; S.animo = Object.assign({}, S.animo, { [d]: x }); }
+      save(); V.chispasEn(ev.target); render(); toast(sueña ? 'Día guardado, con ' + hm(m) + ' de sueño' : 'Día guardado');
+    };
   };
 
   /* ---------- Traer el sueño del reloj: texto con una línea por tramo «inicio;fin;fase» ---------- */

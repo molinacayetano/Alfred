@@ -130,7 +130,7 @@ const plusEl = () => {
   if (!el) { el = document.createElement('div'); el.id = 'plus'; el.className = 'plus-shade hidden'; document.body.appendChild(el); }
   return el;
 };
-const freshPlus = kind => ({ kind, step: 1, title: '', amount: '', day: kind === 'Cita' ? 'Hoy' : 'Sin fecha', date: '', time: '', note: '', rep: '', ans: '' });
+const freshPlus = kind => ({ kind, step: 1, title: '', amount: '', day: kind === 'Cita' || kind === 'Gasto' ? 'Hoy' : 'Sin fecha', date: '', time: '', note: '', rep: '', ans: '' });
 const plusChips = (field2, list, cur) => '<div class="chips">' + list.map(([v, l]) => '<button type="button" class="chip' + (cur === v ? ' on' : '') + '" data-act="plusSet" data-f="' + field2 + '" data-v="' + esc(v) + '">' + esc(l) + '</button>').join('') + '</div>';
 const QUESTIONS = [
   ['¿Cuánto me queda esta semana?', /queda|semana|finde/i, () => { const w = findWeek(today()); if (!w) return 'Falta crear el mes en Finanzas.'; const r = weekRows(fin().months[w.key])[w.i]; return 'Le quedan ' + money(r.left) + ' de ' + money(r.available) + '.'; }],
@@ -140,6 +140,7 @@ const QUESTIONS = [
   ['¿Qué tengo pendiente?', /pendiente/i, () => { const l = S.tasks.filter(x => !x.done).sort(taskSort).slice(0, 8); return l.length ? 'Pendiente: ' + l.map(x => x.text).join(', ') + '.' : 'Nada pendiente.'; }]
 ];
 const SUELTA = '<button type="button" class="btn ghost wide-btn" data-act="dictarAbre">Soltar varias cosas a la vez</button>';
+const plusFecha = () => plus.day === 'Ayer' ? addDays(today(), -1) : plus.day === 'Otro' ? plus.date : today();
 function plusBody() {
   const p = plus;
   const input = (f, ph, extra) => '<input class="input" data-plus-f="' + f + '" value="' + esc(p[f]) + '" placeholder="' + ph + '" autocomplete="off" ' + (extra || '') + '>';
@@ -154,7 +155,8 @@ function plusBody() {
   }
   let h = '<div class="tabs">' + ['Gasto', 'Tarea', 'Cita', 'Preguntar'].map(k => '<button type="button" class="' + (p.kind === k ? 'on' : '') + '" data-act="plusKind" data-k="' + k + '">' + k + '</button>').join('') + '</div>';
   if (p.kind === 'Gasto') {
-    h += '<div class="plus-amt">' + moneyInput('amount', p.amount, 'data-plus-f="amount" placeholder="¿Cuánto?"') + '</div><p class="lbl">Toque su categoría y queda guardado</p>' +
+    h += '<div class="plus-amt">' + moneyInput('amount', p.amount, 'data-plus-f="amount" placeholder="¿Cuánto?"') + '</div>' +
+      plusChips('day', [['Ayer', 'Ayer'], ['Hoy', 'Hoy'], ['Otro', 'Otro día']], p.day) + (p.day === 'Otro' ? input('date', '', 'type="date" max="' + today() + '" aria-label="Fecha del gasto"') : '') + '<p class="lbl">Toque su categoría y queda guardado</p>' +
       '<div class="chips">' + fin().cats.map(c => '<button type="button" class="chip" data-act="plusSpend" data-c="' + esc(c) + '">' + esc(c) + '</button>').join('') +
       '<button type="button" class="chip dashed" data-act="plusNewCat">+ Nueva categoría</button></div>' +
       '<button type="button" class="btn ghost wide-btn" data-act="bizum">Me han hecho un Bizum</button>' + SUELTA;
@@ -163,7 +165,7 @@ function plusBody() {
       '<div class="chips">' + QUESTIONS.map((q, i) => '<button type="button" class="chip" data-act="plusAsk" data-i="' + i + '">' + q[0] + '</button>').join('') + '</div>' +
       '<p class="lbl">O dígame qué hago</p><form class="quick cmd" data-form="plusCmd"><button type="button" class="btn mic" data-act="mic" title="Hablar">🎤</button><input name="text" id="cmdText" placeholder="Escriba o hable" autocomplete="off"><button class="btn">Enviar</button></form>';
   } else {
-    h += '<form data-form="plusTitle">' + input('title', p.kind === 'Tarea' ? '¿Qué tiene que hacer?' : '¿Qué cita es?') + '<div class="btn-row end">' +
+    h += '<form data-form="plusTitle">' + input('title', p.kind === 'Tarea' ? '¿Qué tiene que hacer?' : '¿Qué cita es?') + plusChips('day', [['Hoy', 'Hoy'], ['Mañana', 'Mañana'], ['Otro', 'Otro día'], ['Sin fecha', 'Sin fecha']], p.day) + (p.day === 'Otro' ? input('date', '', 'type="date" aria-label="Fecha"') : '') + '<div class="btn-row end">' +
       (p.kind === 'Tarea' ? '<button type="button" class="btn ghost" data-act="plusSave">Guardar ya</button>' : '') + '<button class="btn">Siguiente ›</button></div></form>' + SUELTA;
   }
   return h;
@@ -224,10 +226,12 @@ Object.assign(ACTIONS, {
     plusDraw();
   },
   plusSpend(el) {
-    const raw = document.querySelector('#plus [data-plus-f="amount"]').value, amount = evalAmt(raw), w = findWeek(today());
+    const raw = document.querySelector('#plus [data-plus-f="amount"]').value, amount = evalAmt(raw), dia = plusFecha(), w = dia && findWeek(dia);
     if (!(amount > 0)) return toast('Escriba primero el importe');
-    if (!w) return toast('Primero cree el mes en Finanzas');
-    const s = { id: uid(), week: w.i, cat: el.dataset.c, note: '', date: today() };
+    if (!dia) return toast('Elija el día');
+    if (dia > today()) return toast('Ese día aún no ha llegado');
+    if (!w) return toast(dia === today() ? 'Primero cree el mes en Finanzas' : 'Ese día no cae en ningún mes creado');
+    const s = { id: uid(), week: w.i, cat: el.dataset.c, note: '', date: dia };
     setAmount(s, raw); fin().months[w.key].spends.push(s);
     save(); plusClose(); render();
     toast(money(amount) + ' en ' + s.cat + '. Puede deshacerlo en Finanzas.');

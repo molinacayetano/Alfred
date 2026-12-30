@@ -53,19 +53,51 @@
   }
   const gasto = (amount, what, date) => ({ k: 'gasto', amount: r2(amount), text: capital(tidy(what || '')) || 'Gasto', cat: guessCat(what || '') || '', date: date && date <= today() ? date : today() });
   V.trocea = trocea; let L = [];
+  const TIPO = { gasto: ['Gasto', 'din', 'money'], cita: ['Cita', 'age', 'cal'], tarea: ['Tarea', 'hab', 'check'], km: ['Coche', 'coc', 'car'] };
+  const NUM = /(\d+(?:[.,]\d{1,2})?)\s*(?:€|euros?)?/i;
+  // Cada trozo entre comas es una ficha. «cambios» guarda lo que usted corrige a mano.
+  function lee(txt, cambios, fuera) {
+    const out = [], veces = {};
+    String(txt).replace(/(\d),(\d{1,2})(?!\d)/g, '$1·$2').split(/[,\n;]+|\.\s+|\s+y luego\s+/).map(s => s.replace(/·/g, ',').trim()).filter(Boolean).forEach(s => {
+      const n = veces[s] = (veces[s] || 0) + 1, m = s.match(/(\d{1,3}(?:[. ]\d{3})+|\d{3,6})\s*(?:km|kil[oó]metros)\b/i);
+      const items = m ? [{ k: 'km', km: Number(m[1].replace(/\D/g, '')), text: 'Cuentakilómetros' }] : trocea(s);
+      items.forEach((x, j) => {
+        const id = n + '|' + j + '|' + s; if (fuera.has(id)) return;
+        const k = cambios[id]; if (k && k !== x.k) {
+          const w = takeWhen(s, today()), q = w.rest.match(NUM);
+          if (k === 'gasto' && q) x = gasto(Number(q[1].replace(',', '.')), w.rest.replace(q[0], ''), w.date);
+          else if (k !== 'gasto') x = { k, text: capital(tidy(w.rest) || s), date: w.date || (k === 'cita' ? today() : null), time: w.time };
+        }
+        x.id = id; x.puede = x.k === 'km' ? [] : ['gasto', 'cita', 'tarea'].filter(t => t !== 'gasto' || NUM.test(takeWhen(s, today()).rest)); out.push(x);
+      });
+    });
+    return out;
+  }
   PZ.dictar = e => {
-    const G = [['gasto', 'Gastos', 'din', 'money'], ['cita', 'Citas', 'age', 'cal'], ['tarea', 'Tareas', 'hab', 'check']];
-    e.innerHTML = '<textarea class="input" rows="3" id="dictaT" aria-label="Lo que tiene en la cabeza" placeholder="cena 24,50, dentista martes a las 17, comprar pan"></textarea><p class="note v-cen">Separe con comas. También puede usar el micrófono del teclado.</p><div class="btn-row v-cbt"><button type="button" class="btn re">Repartir</button><button type="button" class="btn gu hidden">Guardar todo</button></div><div class="v-sue"></div>'; const b = $('.v-sue', e), ta = $('textarea', e);
-    const pinta = an => {
-      b.innerHTML = G.map(g => '<div class="vk" style="' + W(g[2]) + '"><b class="ti2">' + ico(g[3], 20) + g[1] + '</b>' + L.map((x, i) => x.k !== g[0] ? '' : '<div class="fic"><span>' + esc(x.text) + '<small>' + (x.k === 'gasto' ? money(x.amount) + (x.date === today() ? '' : ', ' + fmtShort(x.date)) : [x.date ? (x.date === today() ? 'hoy' : fmtShort(x.date)) : 'sin fecha', x.time].filter(Boolean).join(', ')) + '</small></span><button type="button" class="cua" data-x="' + i + '" aria-label="Quitar ' + esc(x.text) + '">×</button>' + (x.k === 'gasto' ? '<select class="input" data-c="' + i + '" aria-label="Categoría de ' + esc(x.text) + '"><option value="">¿Qué tipo?</option>' + fin().cats.map(c => '<option' + (c === x.cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' : '') + '</div>').join('') + '</div>').join('');
-      V.montar(e.parentNode); $('.gu', e).classList.toggle('hidden', !L.length);
-      if (an && !V.quieto) { const o = ta.getBoundingClientRect(); $$('.fic', b).forEach((f, k) => { const r = f.getBoundingClientRect(), dx = o.left + 30 + k * 40 - r.left, dy = o.top - r.top; f.animate([{ transform: 'translate(' + dx + 'px,' + (dy + 20) + 'px) scale(.5)', opacity: 0 }, { transform: 'translate(' + dx * .4 + 'px,' + dy * .35 + 'px) scale(1.06)', opacity: 1, offset: .5 }, { transform: 'none', opacity: 1 }], { duration: 750, delay: k * 110, fill: 'backwards', easing: 'cubic-bezier(.3,.9,.3,1)' }); }); }
+    e.innerHTML = '<textarea class="input" rows="3" id="dictaT" aria-label="Lo que tiene en la cabeza" placeholder="cena 24,50, dentista martes a las 17, comprar pan"></textarea><p class="note v-cen">Separe con comas. También vale el micrófono del teclado.</p><div class="d-fic" aria-live="polite"></div><div class="btn-row v-cbt"><button type="button" class="btn gu" disabled>Guardar</button></div>';
+    const ta = $('textarea', e), b = $('.d-fic', e), go = $('.gu', e), cambios = {}, cats = {}, fuera = new Set(); let vistas = new Set();
+    const det = x => x.k === 'km' ? num(x.km) + ' km' : x.k === 'gasto' ? money(x.amount) + (x.date === today() ? '' : ', ' + fmtShort(x.date)) : [x.date ? (x.date === today() ? 'hoy' : fmtShort(x.date)) : 'sin fecha', x.time].filter(Boolean).join(', ');
+    const pinta = giro => {
+      L = lee(ta.value, cambios, fuera); L.forEach(x => { if (x.k === 'gasto' && cats[x.id] != null) x.cat = cats[x.id]; });
+      b.innerHTML = L.map((x, i) => '<div class="vk d-f' + (vistas.has(x.id) ? '' : ' nueva') + (x.id === giro ? ' giro' : '') + '" style="' + W(TIPO[x.k][1]) + '"><button type="button" class="d-t" data-t="' + i + '">' + ico(TIPO[x.k][2], 22) + '<span><b>' + esc(x.text) + '</b><small>' + TIPO[x.k][0] + ', ' + det(x) + (x.puede.length > 1 ? '. Toque para cambiar' : '') + '</small></span></button><button type="button" class="cua" data-x="' + i + '" aria-label="Quitar ' + esc(x.text) + '">×</button>' + (x.k === 'gasto' ? '<select class="input" data-c="' + i + '" aria-label="Categoría de ' + esc(x.text) + '"><option value="">¿Qué tipo?</option>' + fin().cats.map(c => '<option' + (c === x.cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' : '') + '</div>').join('');
+      vistas = new Set(L.map(x => x.id)); go.disabled = !L.length; go.textContent = L.length ? 'Guardar ' + L.length + ' ' + plural(L.length, 'cosa', 'cosas') : 'Guardar'; V.montar(e.parentNode);
     };
-    $('.re', e).onclick = () => { L = trocea(ta.value); if (!L.length) return toast('Escriba o dicte algo primero'); ta.blur(); pinta(1); }; b.onclick = ev => { const q = ev.target.closest('[data-x]'); if (q) { ev.stopPropagation(); L.splice(q.dataset.x, 1); pinta(); } }; b.onchange = ev => { if (ev.target.dataset.c) L[ev.target.dataset.c].cat = ev.target.value; };
-    $('.gu', e).onclick = ev => {
-      const fuera = L.filter(x => x.k === 'gasto' && !findWeek(x.date)); if (fuera.length) return toast('Ese gasto no cae en ningún mes creado: ' + fuera[0].text);
-      const ids = new Set(), n = L.length; L.forEach(x => { const id = uid(); ids.add(id); if (x.k === 'gasto') { const w = findWeek(x.date), s = { id, week: w.i, cat: x.cat || 'Sin tipo', note: x.text, date: x.date }; setAmount(s, String(x.amount)); fin().months[w.key].spends.push(s); } else S.tasks.push({ id, text: x.text, date: x.date, time: x.time || null, done: false, doneAt: null }); });
-      V.chispasEn(ev.target); L = []; save(); closePop(); render(); V.deshacer(n + ' ' + plural(n, 'cosa guardada', 'cosas guardadas'), () => { S.tasks = S.tasks.filter(t => !ids.has(t.id)); Object.values(fin().months).forEach(m => { m.spends = (m.spends || []).filter(s => !ids.has(s.id)); }); });
+    ta.addEventListener('input', () => pinta());
+    b.onclick = ev => {
+      const q = ev.target.closest('[data-x]'), t = ev.target.closest('[data-t]');
+      if (q) { ev.stopPropagation(); fuera.add(L[q.dataset.x].id); return pinta(); }
+      if (t) { const x = L[t.dataset.t]; if (x.puede.length < 2) return; cambios[x.id] = x.puede[(x.puede.indexOf(x.k) + 1) % x.puede.length]; pinta(x.id); }
+    };
+    b.onchange = ev => { if (ev.target.dataset.c) { const x = L[ev.target.dataset.c]; x.cat = cats[x.id] = ev.target.value; } };
+    go.onclick = async ev => {
+      const f = L.find(x => x.k === 'gasto' && !findWeek(x.date)); if (f) return toast('Ese gasto no cae en ningún mes creado: ' + f.text);
+      const ids = new Set(), n = L.length, kms = L.filter(x => x.k === 'km'), todo = L;
+      V.chispasEn(ev.target); L = []; closePop();
+      todo.forEach(x => { if (x.k === 'km') return; const id = uid(); ids.add(id); if (x.k === 'gasto') { const w = findWeek(x.date), s = { id, week: w.i, cat: x.cat || 'Sin tipo', note: x.text, date: x.date }; setAmount(s, String(x.amount)); fin().months[w.key].spends.push(s); } else S.tasks.push({ id, text: x.text, date: x.date, time: x.time || null, done: false, doneAt: null }); });
+      save(); render();
+      const antes = S.car.km, largo = S.car.kmLog.length; let puestos = 0; for (const x of kms) if (await guardaKm(x.km)) puestos++;
+      const hechas = n - kms.length + puestos; if (!hechas) return;
+      V.deshacer(hechas + ' ' + plural(hechas, 'cosa guardada', 'cosas guardadas'), () => { S.tasks = S.tasks.filter(t => !ids.has(t.id)); Object.values(fin().months).forEach(m => { m.spends = (m.spends || []).filter(s => !ids.has(s.id)); }); if (puestos) { S.car.km = antes; S.car.kmLog.splice(largo); } });
     };
   };
   ACTIONS.dictarAbre = () => { if (typeof plusClose === 'function') plusClose(); L = []; openPop('Suéltelo todo', '<div data-pz="dictar"></div>'); $('#pop .pop-box').classList.add('v-popa'); V.montar(document.getElementById('pop')); $('#dictaT').focus(); };

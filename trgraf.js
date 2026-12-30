@@ -62,7 +62,7 @@ function trgLine(w, h, only) {
   const val = (p, k) => k === 'total' ? p.total : p.v[k];
   const all = s.flatMap(p => keys.map(k => val(p, k))), mx = Math.max(...all, 1), mn = Math.min(...all, 0), span = mx - mn || 1;
   const X = i => 30 + i * (w - 50) / Math.max(1, s.length - 1), Y = v => h - 24 - (v - mn) / span * (h - 44);
-  const color = k => k === 'total' ? '#7AA2FF' : TRG_COL[k];
+  const color = k => k === 'total' ? 'var(--accent)' : TRG_COL[k];
   return '<svg class="linechart" viewBox="0 0 ' + w + ' ' + h + '"><line x1="30" y1="' + (h - 24) + '" x2="' + (w - 20) + '" y2="' + (h - 24) + '" stroke="var(--line)"/>' +
     keys.map(k => '<path d="M' + s.map((p, i) => X(i) + ' ' + Y(val(p, k))).join('L') + '" fill="none" stroke="' + color(k) + '" stroke-width="3"/>' +
       s.map((p, i) => '<circle cx="' + X(i) + '" cy="' + Y(val(p, k)) + '" r="6" fill="' + color(k) + '" data-tip="' + esc(fmtShortY(p.d) + ': ' + money(val(p, k))) + '"/>').join('')).join('') + '</svg>';
