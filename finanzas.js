@@ -469,11 +469,16 @@ function splitCard(key, m) {
     (Math.abs(m.restAdj || 0) >= 0.01 ? '<p class="note">Incluye ' + money(m.restAdj) + ' de arrastres y ajustes de la hoja.</p>' : '') +
     '</section>';
 }
+// Los fijos no se pagan solos: desde enero de 2027 llevan casilla, y sin marcar siguen en el banco.
+const PAID_FROM = '2027-01';
+const tickFijo = (key, e) => key >= PAID_FROM && e.kind === 'fijo';
+const sinPagar = (key, e) => tickFijo(key, e) && !e.paid && !e.date;
+const esSemifijo = e => /gasolin|gasoil|combustible/i.test(e.name || '');
 function expenseCard(key, m) {
   const block = (kind, title, grp) => {
     const list = m.expenses.filter(e => grp ? e.group === grp : !e.group && e.kind === kind);
     return groupHead(title, money(sum(list, e => e.amount))) +
-      (list.length ? groupRows('exp' + key + title, list, e => e.name, e => e.amount, e => '<div class="row"><span class="label" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '">' + esc(e.name) + sumSub(e) + recNote(e) + (e.back && e.back.length ? '<small class="sub">' + esc(backText(e)) + '</small>' : '') + '</span>' +
+      (list.length ? groupRows('exp' + key + title, list, e => e.name, e => e.amount, e => '<div class="row' + (tickFijo(key, e) ? ' tx' + (sinPagar(key, e) ? '' : ' tx-done') : '') + '">' + (tickFijo(key, e) ? '<span class="box" data-act="finTickE" data-key="' + key + '" data-id="' + e.id + '">✓</span>' : '') + '<span class="label" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '">' + esc(e.name) + sumSub(e) + recNote(e) + (e.back && e.back.length ? '<small class="sub">' + esc(backText(e)) + '</small>' : '') + '</span>' +
         '<span class="meta editable" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '" title="Editar importe">' + money(e.amount) + '</span>' + addBtn('expenses', e.id, key) + '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="expenses" data-id="' + e.id + '">×</button></div>') : '<div class="empty">Nada.</div>');
   };
   return '<section class="card c-exp"><h3>Gastos fijos y libres <span class="count">' + money(totals(m).list) + '</span></h3>' +
@@ -688,7 +693,7 @@ function santanderParts(key) {
   // Antes del día 1 aún manda el mes viejo: se le resta lo ya gastado del nuevo.
   const old = addMonths(key + '-01', -1).slice(0, 7);
   if (today() < key + '-01' && fin().months[old]) {
-    const p = santanderParts(old), ya = r2(totals(m).spent + sum(m.expenses.filter(e => e.date && e.date <= today()), e => e.amount)),
+    const p = santanderParts(old), ya = r2(totals(m).spent + sum(m.expenses.filter(e => (e.date && e.date <= today()) || (tickFijo(key, e) && e.paid)), e => e.amount)),
       env = r2(sum(m.alloc.filter(a => a.done && !noTransfer(a)), a => xferAmt(key, a)) + sum(m.extra ? m.extra.items.filter(i => i.done && !noExtraTick(i)) : [], i => i.amount));
     p.rows.push(['Ya gastado de ' + monthLabel(key).toLowerCase(), -ya], ['Transferencias de ' + monthLabel(key).toLowerCase() + ' ya hechas', -env]); p.total = r2(p.total - ya - env);
     return p;
@@ -720,6 +725,7 @@ function santanderParts(key) {
     ['Cuota de mentoría', -mentor],
     ['Transferencias ya marcadas ✓', -done],
     ['Gastos de la lista', -t.list],
+    ['Fijos aún sin marcar como pagados', r2(sum(finKeys().filter(k => k <= key), k => sum(fin().months[k].expenses.filter(e => sinPagar(k, e)), e => e.amount)))],
     ['Gastos del día a día ya apuntados', -t.spent]
   ];
   apartaPrestamo(rows, key);
@@ -1035,6 +1041,11 @@ Object.assign(ACTIONS, {
     sumMode = false; sumSel = {}; render(); updateSumBar(); toast(n ? n + (n === 1 ? ' marcada como hecha' : ' marcadas como hechas') : 'Ya estaban hechas');
   },
   finSumMode() { sumMode = !sumMode; sumSel = {}; render(); updateSumBar(); },
+  finTickE(el) {
+    const e = byId(fin().months[el.dataset.key].expenses, el.dataset.id); if (!e) return;
+    if (e.paid) delete e.paid; else if (e.date) { toast('Ya consta pagado el ' + fmtShort(e.date)); return; } else e.paid = today();
+    save(); render();
+  },
   finTickX(el) {
     const m = fin().months[el.dataset.key], i = byId(m.extra.items, el.dataset.id);
     const f = fin(), pn = extraPot(i);
@@ -1147,7 +1158,7 @@ Object.assign(ACTIONS, {
         (fin().noteRules || []).forEach(r => { if (next > r.after && (c.note || '').includes(r.match)) c.note = r.text; });
         return c;
       });
-      fin().months[next] = { salary: prev.salary, alloc, expenses: prev.expenses.filter(e => e.kind === 'fijo' && !e.rec && !e.norep).map(e => { const c = Object.assign({}, e, { id: uid() }); delete c.date; delete c.back; return c; }),
+      fin().months[next] = { salary: prev.salary, alloc, expenses: prev.expenses.filter(e => e.kind === 'fijo' && !e.rec && !e.norep).map(e => { const c = Object.assign({}, e, { id: uid() }); delete c.date; delete c.back; delete c.paid; if (esSemifijo(c)) { c.amount = 0; delete c.formula; } return c; }),
         weekBudget: prev.weekBudget, weeks, spends: [], carry: fd.get('carry') ? leftover : 0, restAdj: 0, extra: null };
       if (sIn && fd.get('w_' + sIn) === next && weekOwner(sIn) === last) weekMove(sIn, next);
       setPer(fin().months[next], perNew);
@@ -1213,3 +1224,17 @@ FORMS.loanSim = fd => {
 };
 VIEWS.finanzas = renderFinanzas;
 fin();
+
+// Una vez: la gasolina del mes ya creado se copió del anterior. Varía cada mes, así que se deja en 0.
+setTimeout(() => {
+  const f = fin(); if (f.gasoFix) return;
+  const keys = finKeys(); let n = 0;
+  keys.forEach((k, i) => {
+    if (!i || k < PAID_FROM) return;
+    f.months[k].expenses.filter(e => e.kind === 'fijo' && esSemifijo(e) && !e.paid && !e.date && e.amount).forEach(e => {
+      if (!f.months[keys[i - 1]].expenses.some(x => sameName(x.name, e.name) && x.amount === e.amount)) return;
+      e.amount = 0; delete e.formula; n++;
+    });
+  });
+  if (keys.some(k => k >= PAID_FROM)) { f.gasoFix = true; save(); if (n) render(); }
+}, 1500);

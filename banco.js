@@ -122,6 +122,7 @@
     const old = [m.bankAdj, m.bankLate], paid = m.cobrado, due = m.sinCobrar; delete m.sinCobrar; delete m.bankAdj; delete m.bankLate; delete m.cobrado;
     let exp = santanderNow(key); if (paid) m.cobrado = paid; if (due) m.sinCobrar = due; m.bankAdj = old[0]; m.bankLate = old[1]; if (!old[0]) delete m.bankAdj; if (!old[1]) delete m.bankLate;
     exp -= sum(tick, x => x.amount);
+    exp -= sum(m.expenses.filter(e => sinPagar(key, e) && seen.has(e.id)), e => e.amount); // el banco ya los muestra pagados
     exp += sum(m.spends.concat(m.expenses).filter(x => x.date && x.date > cut), x => x.amount); // apuntado después del extracto
     exp += sum(m.alloc.filter(a => a.done && a.done.date > cut && !noTransfer(a) && !seen.has(a.id)), a => xferAmt(key, a)) + sum((m.extra ? m.extra.items : []).filter(i => i.done && i.done.date > cut && !noExtraTick(i) && !seen.has(i.id)), i => i.amount);
     exp += sum(sanMovs(key).filter(x => x.date > cut), x => x.amount);
@@ -288,6 +289,7 @@
       aud.auto.forEach(g => { if (g.items.length === 1 && !g.duda) anota(m, g.items[0], g.rows[0].desc, r2(-sum(g.rows, r => r.amount)), g.rows[0].date); g.rows.forEach(r => (r.amount < 0 ? mark(r) : (m.audIns = m.audIns || []).push(rowKey(r)))); (m.audIds = m.audIds || []).push(...g.items); if (g.pz) (m.audPz = m.audPz || []).push(...g.pz); });
       aud.matched.forEach(x => { anota(m, x.i.ref.id, x.o.desc, x.o.abs, x.o.date); mark(x.o, x.i.ref.id); if (x.i.src === 'lista') repLearn(x.o.desc, x.i.name); });
       (aud.found || []).forEach(f => { anota(m, f.id, f.desc, f.amount, f.date); (m.audIds = m.audIds || []).push(f.id); });
+      m.expenses.filter(e => sinPagar(aud.key, e) && (m.audIds || []).includes(e.id)).forEach(e => { e.paid = today(); });
       const s = cuadra();
       audDone(aud.key); repBorra(); aud = null; audSol = null; past.length = 0; closeModal(); save(); render(); toast(s ? 'Mes dado por bueno. Cuadra con el banco' : 'Mes dado por bueno');
     }
