@@ -364,7 +364,7 @@
       if (pre === 's' || pre === 'e') cut(pre, ref, name, group, []);
     };
     m.weeks.forEach((start, i) => m.spends.filter(s => s.week === i).sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).forEach(s =>
-      add('s', s, s.note && !/^[\d\s.,+*\/()\-]*$/.test(s.note) ? s.note : s.cat || 'Gasto', [s.date ? dia(s.date) : '', s.cat].filter(Boolean).join(' · '), 'w' + i)));
+      add('s', s, s.note && !/^[\d\s.,+*\/()\-]*$/.test(s.note) ? s.note : s.cat || 'Gasto', s.cat || '', 'w' + i)));
     if (kind === 'casa' || kind === 'debia') return out;
     m.expenses.forEach(e => add('e', e, e.name, e.group || '', e.kind === 'fijo' ? 'fijo' : 'libre'));
     const xk = extraKey();
@@ -433,16 +433,27 @@
 
   /* ---------- El selector ---------- */
   const fold = (id, title, count, body, cls) => '<details class="bk-g ' + (cls || '') + '" data-bkg="' + id + '"' + (menu.open.has(id) ? ' open' : '') + '><summary><span>' + title + '</span><small>' + count + '</small></summary><div class="bk-in">' + body + '</div></details>';
+  /* 30-12-2026 (alfred-106): la fecha anotada a la vista. Si no la tiene, la del pago unido; si no, su semana. No se inventa. */
+  const cuando = k => {
+    const r = k.ref;
+    if (!k.piece) {
+      if (r.date) return 'Anotado el ' + dia(r.date);
+      const l = [...new Set(pagos(r).map(x => x[2]).filter(Boolean))].sort();
+      if (l.length) return 'Pagado el ' + l.map(dia).join(' y ');
+    }
+    const start = k.pre === 's' && fin().months[aud.key].weeks[r.week];
+    return start ? 'Semana ' + tramo(start, addDays(start, 6)) + ' · sin día' : 'Sin fecha anotada';
+  };
   function option(i, k, used) {
     const p = menu.parts[i], on = p.u === k.v;
-    return '<button type="button" class="bk-opt' + (on ? ' on' : '') + '"' + (used.has(k.v) ? ' disabled' : '') + ' data-act="bkPick" data-i="' + i + '" data-v="' + k.v + '"><span' + (k.piece ? ' class="cacho"' : '') + '>' + esc(k.name) + (k.sub ? '<small>' + esc(k.sub) + '</small>' : '') + '</span><b>' + money(worth(k)) + '</b></button>';
+    return '<button type="button" class="bk-opt' + (on ? ' on' : '') + '"' + (used.has(k.v) ? ' disabled' : '') + ' data-act="bkPick" data-i="' + i + '" data-v="' + k.v + '"><span' + (k.piece ? ' class="cacho"' : '') + '>' + esc(k.name) + '<small class="bk-f">' + cuando(k) + '</small>' + (k.sub ? '<small>' + esc(k.sub) + '</small>' : '') + '</span><b>' + money(worth(k)) + '</b></button>';
   }
   function picker(p, i) {
     const all = catalog(p.kind), m = fin().months[aud.key], amt = evalAmt(p.a) || 0;
     const used = new Set(menu.parts.filter((x, n) => n !== i && x.u).map(x => x.u));
     const cur = chosen(p);
     let h = '<label class="note">¿A qué gasto corresponde?</label><button type="button" class="bk-pick' + (p.u === null ? ' falta' : '') + '" data-act="bkOpen" data-i="' + i + '" aria-expanded="' + !!p.open + '"><span>' +
-      (p.u === null ? 'Tocar para elegir' : cur ? esc(cur.name) + '<small>' + money(worth(cur)) + '</small>' + (/ \+ /.test(cur.sub || '') ? '<small>' + esc(cur.sub) + '</small>' : '') : 'Es un gasto nuevo') + '</span><i>' + (p.open ? '▴' : '▾') + '</i></button>';
+      (p.u === null ? 'Tocar para elegir' : cur ? esc(cur.name) + '<small>' + money(worth(cur)) + ' · ' + cuando(cur) + '</small>' + (/ \+ /.test(cur.sub || '') ? '<small>' + esc(cur.sub) + '</small>' : '') : 'Es un gasto nuevo') + '</span><i>' + (p.open ? '▴' : '▾') + '</i></button>';
     if (!p.open) return h;
     const list = l => l.map(k => option(i, k, used)).join('');
     const count = all2 => { const l = all2.filter(k => !k.piece); return l.length + ' · ' + money(sum(l, k => k.ref.amount)); };
