@@ -37,7 +37,7 @@ function audBuild(rows, key, fileName) {
     const week = m.weeks[s.week], day = s.date || null;
     add({ src: 'gasto', ref: s, amount: audGross(s), date: day, name: s.note || s.cat || 'Gasto' }, day ? day >= lo && day <= hi : covers(week, addDays(week, 6)));
   });
-  m.expenses.filter(e => audGross(e) > 0).forEach(e => add({ src: 'lista', ref: e, amount: audGross(e), date: null, name: e.name }, monthFull));
+  m.expenses.filter(e => audGross(e) > 0).forEach(e => add({ src: 'lista', ref: e, amount: audGross(e), date: null, paid: e.paid, name: e.name }, monthFull));
   // La paga extra sirve para emparejar; no cuenta como «sobra» si no sale en este extracto.
   (m.extra ? m.extra.items : []).filter(i => audGross(i) > 0).forEach(i => add({ src: 'extra', ref: i, amount: audGross(i), date: null, name: i.name }, false));
   m.alloc.filter(a => a.amount > 0 && !isWeekly(a)).forEach(a => add({ src: 'reparto', ref: a, amount: a.amount, date: null, name: a.name }, monthFull));
@@ -48,11 +48,13 @@ function audBuild(rows, key, fileName) {
   const find = (o, strict) => cand.filter(i => !i.used).map(i => {
     const d = Math.abs(o.abs - i.amount), ov = audOverlap(o.desc, i.name), fixed = i.src !== 'gasto';
     if (i.date && audSpanDays(i.date, o.date) > 5) return null;
+    // Con fecha marcada, el apunte se queda para el pago del mismo importe más cercano a ese día
+    if (i.paid && outs.some(x => x !== o && !x.link && Math.abs(x.abs - o.abs) < 0.005 && audSpanDays(i.paid, x.date) < audSpanDays(i.paid, o.date))) return null;
     let ok;
     if (fixed) ok = strict ? d <= 0.11 || (ov && d <= fixedTol(i.amount)) : i.src !== 'reparto' && d <= Math.max(0.5, i.amount * 0.025); // sin nombre parecido, solo si el importe es casi igual
     else if (!i.date) ok = d <= 0.02 || (ov && d <= (strict ? 0.5 : Math.max(1.5, o.abs * 0.03)));
     else ok = strict ? d <= 0.11 || (ov && d <= 0.5) : d <= Math.max(1.5, o.abs * 0.03);
-    return ok ? { i, d, score: d - (ov ? 0.3 : 0) } : null;
+    return ok ? { i, d, score: d - (ov ? 0.3 : 0) - (i.paid && audSpanDays(i.paid, o.date) <= 3 ? 0.2 : 0) } : null;
   }).filter(Boolean).sort((a, b) => a.score - b.score)[0];
   outs.forEach(o => { const h = find(o, true); if (h) { h.i.used = true; o.link = h.i; matched.push({ o, i: h.i, d: r2(o.abs - h.i.amount) }); } });
   outs.filter(o => !o.link).forEach(o => { const h = find(o, false); if (h) { h.i.used = true; o.link = h.i; doubts.push({ o, i: h.i, d: r2(o.abs - h.i.amount), ok: true }); } });

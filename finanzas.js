@@ -478,7 +478,7 @@ function expenseCard(key, m) {
   const block = (kind, title, grp) => {
     const list = m.expenses.filter(e => grp ? e.group === grp : !e.group && e.kind === kind);
     return groupHead(title, money(sum(list, e => e.amount))) +
-      (list.length ? groupRows('exp' + key + title, list, e => e.name, e => e.amount, e => '<div class="row' + (tickFijo(key, e) ? ' tx' + (sinPagar(key, e) ? '' : ' tx-done') : '') + '">' + (tickFijo(key, e) ? '<span class="box" data-act="finTickE" data-key="' + key + '" data-id="' + e.id + '">✓</span>' : '') + '<span class="label" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '">' + esc(e.name) + sumSub(e) + recNote(e) + (e.back && e.back.length ? '<small class="sub">' + esc(backText(e)) + '</small>' : '') + '</span>' +
+      (list.length ? groupRows('exp' + key + title, list, e => e.name, e => e.amount, e => '<div class="row' + (tickFijo(key, e) ? ' tx' + (sinPagar(key, e) ? '' : ' tx-done') : '') + '">' + (tickFijo(key, e) ? '<span class="box" data-act="finTickE" data-key="' + key + '" data-id="' + e.id + '">✓</span>' : '') + '<span class="label" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '">' + esc(e.name) + (e.paid ? '<small class="sub"><em data-act="finPaidDate" data-key="' + key + '" data-id="' + e.id + '">Pagado el ' + fmtShort(e.paid) + ' · cambiar</em></small>' : '') + sumSub(e) + recNote(e) + (e.back && e.back.length ? '<small class="sub">' + esc(backText(e)) + '</small>' : '') + '</span>' +
         '<span class="meta editable" data-act="finEditExp" data-key="' + key + '" data-id="' + e.id + '" title="Editar importe">' + money(e.amount) + '</span>' + addBtn('expenses', e.id, key) + '<button class="icon-btn del" data-act="finDel" data-key="' + key + '" data-list="expenses" data-id="' + e.id + '">×</button></div>') : '<div class="empty">Nada.</div>');
   };
   return '<section class="card c-exp"><h3>Gastos fijos y libres <span class="count">' + money(totals(m).list) + '</span></h3>' +
@@ -1045,6 +1045,10 @@ Object.assign(ACTIONS, {
     const e = byId(fin().months[el.dataset.key].expenses, el.dataset.id); if (!e) return;
     if (e.paid) delete e.paid; else if (e.date) { toast('Ya consta pagado el ' + fmtShort(e.date)); return; } else e.paid = today();
     save(); render();
+  },
+  finPaidDate(el) {
+    const e = byId(fin().months[el.dataset.key].expenses, el.dataset.id); if (!e) return;
+    openModal('¿Qué día se cobró?', '<input class="input" type="date" name="d" value="' + e.paid + '">', fd => { if (!fd.get('d')) return false; e.paid = fd.get('d'); save(); render(); });
   },
   finTickX(el) {
     const m = fin().months[el.dataset.key], i = byId(m.extra.items, el.dataset.id);

@@ -64,8 +64,9 @@
     const card = r => /compra|pago movil|pago m[oó]vil/i.test(r.desc) ? 0 : 1, found = [];
     out.only = out.only.filter(i => {
       if (pay[i.ref.id]) return false;
+      const lejos = r => i.ref.paid ? Math.abs(diffDays(i.ref.paid, r.date)) : 0; // la fecha que marcó, primero
       const r = out.rows.filter(r => r.amount < 0 && Math.abs(r.amount + i.amount) < 0.011 && r.date >= out.per.from && r.date <= out.per.to && !out.matched.some(x => x.o.date === r.date && x.o.abs === -r.amount && x.o.desc === r.desc))
-        .sort((a, b) => card(a) - card(b) || a.date.localeCompare(b.date)).find(r => { const k = r.date + '|' + r2(-r.amount); if (used.includes(k)) return false; used.push(k); return true; });
+        .sort((a, b) => lejos(a) - lejos(b) || card(a) - card(b) || a.date.localeCompare(b.date)).find(r => { const k = r.date + '|' + r2(-r.amount); if (used.includes(k)) return false; used.push(k); return true; });
       if (!r) {
         const o = out.rows.find(r => r.amount < 0 && Math.abs(r.amount + i.amount) < 0.011 && dueno[r.date + '|' + r2(-r.amount)]);
         i.ya = o ? 'El pago del ' + o.date.slice(8) + '/' + o.date.slice(5, 7) + ' ya está unido a «' + dueno[o.date + '|' + r2(-o.amount)].join('» y «') + '»' : '';
@@ -289,7 +290,7 @@
       aud.auto.forEach(g => { if (g.items.length === 1 && !g.duda) anota(m, g.items[0], g.rows[0].desc, r2(-sum(g.rows, r => r.amount)), g.rows[0].date); g.rows.forEach(r => (r.amount < 0 ? mark(r) : (m.audIns = m.audIns || []).push(rowKey(r)))); (m.audIds = m.audIds || []).push(...g.items); if (g.pz) (m.audPz = m.audPz || []).push(...g.pz); });
       aud.matched.forEach(x => { anota(m, x.i.ref.id, x.o.desc, x.o.abs, x.o.date); mark(x.o, x.i.ref.id); if (x.i.src === 'lista') repLearn(x.o.desc, x.i.name); });
       (aud.found || []).forEach(f => { anota(m, f.id, f.desc, f.amount, f.date); (m.audIds = m.audIds || []).push(f.id); });
-      m.expenses.filter(e => sinPagar(aud.key, e) && (m.audIds || []).includes(e.id)).forEach(e => { e.paid = today(); });
+      m.expenses.filter(e => sinPagar(aud.key, e) && (m.audIds || []).includes(e.id)).forEach(e => { e.paid = (((m.audPay || {})[e.id] || [])[0] || [])[2] || today(); });
       const s = cuadra();
       audDone(aud.key); repBorra(); aud = null; audSol = null; past.length = 0; closeModal(); save(); render(); toast(s ? 'Mes dado por bueno. Cuadra con el banco' : 'Mes dado por bueno');
     }
