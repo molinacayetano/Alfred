@@ -58,13 +58,19 @@
   // Lo que parece «en Alfred y no en el banco»: antes de decirlo, se busca su importe exacto en todo el extracto,
   // también entre los movimientos ya vistos que no tienen apunte con nombre. Primero, los pagos con tarjeta.
   function busca(out, m, ant) {
-    const pay = Object.assign({}, ant.audPay, m.audPay), used = [].concat(...Object.values(ant.audPay || {}), ...Object.values(m.audPay || {})).map(x => x[2] + '|' + x[1]);
+    const pay = Object.assign({}, ant.audPay, m.audPay), used = [], dueno = {};
+    // Solo cuenta lo unido a un apunte que sigue existiendo, y se guarda a cuál, para poder decirlo
+    [ant, m].forEach(mm => (mm.spends || []).concat(mm.expenses || [], mm.alloc || [], mm.extra ? mm.extra.items : []).forEach(x => ((mm.audPay || {})[x.id] || []).forEach(p => { const k = p[2] + '|' + p[1], n = x.note || x.name || x.cat || 'Gasto'; used.push(k); (dueno[k] = dueno[k] || []).push(n); })));
     const card = r => /compra|pago movil|pago m[oó]vil/i.test(r.desc) ? 0 : 1, found = [];
     out.only = out.only.filter(i => {
       if (pay[i.ref.id]) return false;
       const r = out.rows.filter(r => r.amount < 0 && Math.abs(r.amount + i.amount) < 0.011 && r.date >= out.per.from && r.date <= out.per.to && !out.matched.some(x => x.o.date === r.date && x.o.abs === -r.amount && x.o.desc === r.desc))
         .sort((a, b) => card(a) - card(b) || a.date.localeCompare(b.date)).find(r => { const k = r.date + '|' + r2(-r.amount); if (used.includes(k)) return false; used.push(k); return true; });
-      if (!r) return true;
+      if (!r) {
+        const o = out.rows.find(r => r.amount < 0 && Math.abs(r.amount + i.amount) < 0.011 && dueno[r.date + '|' + r2(-r.amount)]);
+        i.ya = o ? 'El pago del ' + o.date.slice(8) + '/' + o.date.slice(5, 7) + ' ya está unido a «' + dueno[o.date + '|' + r2(-o.amount)].join('» y «') + '»' : '';
+        return true;
+      }
       found.push({ id: i.ref.id, name: i.name, amount: i.amount, desc: r.desc, date: r.date });
       return false;
     });
@@ -240,7 +246,7 @@
       ok.map(a => '<div class="bk-q">' + line(a.txt, a.rows.length > 5 ? a.rows.length + ' movimientos' : a.rows.map(r => short(r.desc) + ' ' + signed(r.amount)).join(' · '), net(a.rows)) + (a.rows.length > 5 ? '<details class="bk-g sub"><summary><span>Ver cuáles</span><small>' + a.rows.length + '</small></summary><div class="bk-in">' + a.rows.map(r => line(short(r.desc), fmtShort(r.date), signed(r.amount))).join('') + '</div></details>' : '') + (a.lost ? '<p class="note warn-note">No encuentro en Alfred ' + esc(a.lost.join(', ')) + '.</p>' : '') + '<div class="bk-chips">' + mini('bkWrong', aud.auto.indexOf(a), 'No es así') + '</div></div>').join('') +
       aud.matched.map((x, i) => line(x.i.name, short(x.o.desc), money(x.o.abs), mini('bkMatched', i, 'Cambiar'))).join(''));
     if ((aud.found || []).length) h += sect('found', 'Encontrados en el banco', aud.found.length, aud.found.map(f => line(f.name, f.date.slice(8) + '/' + f.date.slice(5, 7) + ' · ' + tienda(f.desc), money(f.amount), '')).join(''));
-    if (only.length) h += sect('only', 'En Alfred y no en el banco', only.length, only.map((i, n) => line(i.name, audName(i), money(i.amount), mini('bkOther', n, 'En efectivo'))).join(''));
+    if (only.length) h += sect('only', 'En Alfred y no en el banco', only.length, only.map((i, n) => line(i.name, i.ya || audName(i), money(i.amount), mini('bkOther', n, 'En efectivo'))).join(''));
     if (aud.inNew.length) h += sect('in', 'Ingresos sin usar', '+' + money(sum(aud.inNew, r => r.amount)), aud.inNew.map(r => line(short(r.desc), fmtShort(r.date), '+' + money(r.amount))).join(''));
     if (aud.outside.length) h += sect('out', 'De otro mes', aud.outside.length, aud.outside.map(r => line(short(r.desc), fmtShort(r.date) + (r === aud.mes.next ? ' · sueldo del mes siguiente' : aud.sig.has(r) ? ' · del sueldo nuevo' : ''), signed(r.amount))).join(''));
     h += '</div>';
