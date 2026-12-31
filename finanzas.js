@@ -722,6 +722,7 @@ function santanderParts(key) {
     ['Gastos de la lista', -t.list],
     ['Gastos del día a día ya apuntados', -t.spent]
   ];
+  apartaPrestamo(rows, key);
   return { rows, total: r2(sum(rows, r => r[1])), pend: r2(pend), weekly: r2(sum(m.alloc.filter(isWeekly), a => a.amount)) };
 }
 /* 30-12-2026 (alfred-102): el sueldo suele entrar antes del día 1. «Ya he cobrado» lo cuenta desde ese momento.
@@ -780,6 +781,25 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const mesBanco = key => finKeys().filter(k => k + '-01' <= today()).pop() || key;
 // Traspasos de Santander a una hucha hechos con el botón, hasta el final de ese mes
 const sanMovs = key => ((S.trade || {}).movs || []).filter(x => x.san && x.date && x.date.slice(0, 7) <= key);
+/* 31-12-2026 (alfred-107): lo que Trade Republic le prestó entra sin apuntar y quedaba dentro de «según el banco».
+   Se reconoce por un ingreso con «préstamo» en el concepto, del mismo importe que un traspaso de vuelta hecho con el botón. */
+function apartaPrestamo(rows, key) {
+  let banco = []; try { banco = JSON.parse(localStorage.getItem('alfred_banco')) || []; } catch (e) { /* sin movimientos guardados */ }
+  const usados = new Set();
+  sanMovs(key).forEach(x => {
+    if (!x.prestado) {
+      const i = banco.findIndex((r, n) => !usados.has(n) && Math.abs(r[1] - x.amount) < 0.005 && /pr[eé]stamo/i.test(r[2] || '') && r[0] <= x.date && r[0] >= addDays(x.date, -60));
+      if (i < 0) return;
+      usados.add(i); x.prestado = banco[i][0]; // queda guardado: el otro aparato no tiene los movimientos del banco
+    }
+    const k = finKeys().find(k => k <= key && fin().months[k].bankAdj && fin().months[k].bankAdj.date >= x.prestado);
+    if (!k) return;
+    const fin_ = ' (' + monthLabel(k).toLowerCase() + ')', j = rows.findIndex(r => /según el banco/.test(r[0]) && r[0].endsWith(fin_));
+    if (j < 0) return;
+    const v = r2(rows[j][1] - x.amount);
+    rows.splice(j, 1, ['Me lo prestó Trade Republic (entró el ' + fmtShort(x.prestado) + ')', x.amount], [(v < 0 ? 'Falta, según el banco' : 'Sin repartir, según el banco') + fin_, v]);
+  });
+}
 // Movimientos del final del extracto que son de la primera semana del mes siguiente y nadie ha apuntado todavía
 function bankLate(key, onlyOut) {
   const l = fin().months[key].bankLate || [], nk = addMonths(key + '-01', 1).slice(0, 7), n = fin().months[nk]; if (!l.length) return [];
