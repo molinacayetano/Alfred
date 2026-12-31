@@ -51,8 +51,25 @@
       if (twin) out.fixes.push({ id: 'd' + i.ref.id, ref: i.ref, name: i.name, to: 0, del: true, why: 'Está apuntado dos veces y el banco solo muestra un pago.' });
     });
     out.fixes = out.fixes.filter(x => !(m.audSame || []).includes(x.id));
+    out.found = busca(out, m, ant);
     return out;
   };
+
+  // Lo que parece «en Alfred y no en el banco»: antes de decirlo, se busca su importe exacto en todo el extracto,
+  // también entre los movimientos ya vistos que no tienen apunte con nombre. Primero, los pagos con tarjeta.
+  function busca(out, m, ant) {
+    const pay = Object.assign({}, ant.audPay, m.audPay), used = [].concat(...Object.values(ant.audPay || {}), ...Object.values(m.audPay || {})).map(x => x[2] + '|' + x[1]);
+    const card = r => /compra|pago movil|pago m[oó]vil/i.test(r.desc) ? 0 : 1, found = [];
+    out.only = out.only.filter(i => {
+      if (pay[i.ref.id]) return false;
+      const r = out.rows.filter(r => r.amount < 0 && Math.abs(r.amount + i.amount) < 0.011 && r.date >= out.per.from && r.date <= out.per.to && !out.matched.some(x => x.o.date === r.date && x.o.abs === -r.amount && x.o.desc === r.desc))
+        .sort((a, b) => card(a) - card(b) || a.date.localeCompare(b.date)).find(r => { const k = r.date + '|' + r2(-r.amount); if (used.includes(k)) return false; used.push(k); return true; });
+      if (!r) return true;
+      found.push({ id: i.ref.id, name: i.name, amount: i.amount, desc: r.desc, date: r.date });
+      return false;
+    });
+    return found;
+  }
 
   const casaBudget = m => sum(m.alloc.filter(a => /ayuda a casa/i.test(a.name)), a => a.amount);
   const casaSpent = m => sum(m.casa || [], c => c.amount);
@@ -222,6 +239,7 @@
     if (ok.length || aud.matched.length) h += sect('ok', 'Resuelto solo', ok.length + aud.matched.length,
       ok.map(a => '<div class="bk-q">' + line(a.txt, a.rows.length > 5 ? a.rows.length + ' movimientos' : a.rows.map(r => short(r.desc) + ' ' + signed(r.amount)).join(' · '), net(a.rows)) + (a.rows.length > 5 ? '<details class="bk-g sub"><summary><span>Ver cuáles</span><small>' + a.rows.length + '</small></summary><div class="bk-in">' + a.rows.map(r => line(short(r.desc), fmtShort(r.date), signed(r.amount))).join('') + '</div></details>' : '') + (a.lost ? '<p class="note warn-note">No encuentro en Alfred ' + esc(a.lost.join(', ')) + '.</p>' : '') + '<div class="bk-chips">' + mini('bkWrong', aud.auto.indexOf(a), 'No es así') + '</div></div>').join('') +
       aud.matched.map((x, i) => line(x.i.name, short(x.o.desc), money(x.o.abs), mini('bkMatched', i, 'Cambiar'))).join(''));
+    if ((aud.found || []).length) h += sect('found', 'Encontrados en el banco', aud.found.length, aud.found.map(f => line(f.name, f.date.slice(8) + '/' + f.date.slice(5, 7) + ' · ' + tienda(f.desc), money(f.amount), '')).join(''));
     if (only.length) h += sect('only', 'En Alfred y no en el banco', only.length, only.map((i, n) => line(i.name, audName(i), money(i.amount), mini('bkOther', n, 'En efectivo'))).join(''));
     if (aud.inNew.length) h += sect('in', 'Ingresos sin usar', '+' + money(sum(aud.inNew, r => r.amount)), aud.inNew.map(r => line(short(r.desc), fmtShort(r.date), '+' + money(r.amount))).join(''));
     if (aud.outside.length) h += sect('out', 'De otro mes', aud.outside.length, aud.outside.map(r => line(short(r.desc), fmtShort(r.date) + (r === aud.mes.next ? ' · sueldo del mes siguiente' : aud.sig.has(r) ? ' · del sueldo nuevo' : ''), signed(r.amount))).join(''));
@@ -256,6 +274,7 @@
       // Lo explicado queda anotado: si sube otra vez el mismo extracto, no vuelve a salir
       aud.auto.forEach(g => { if (g.items.length === 1 && !g.duda) anota(m, g.items[0], g.rows[0].desc, r2(-sum(g.rows, r => r.amount)), g.rows[0].date); g.rows.forEach(r => (r.amount < 0 ? mark(r) : (m.audIns = m.audIns || []).push(rowKey(r)))); (m.audIds = m.audIds || []).push(...g.items); if (g.pz) (m.audPz = m.audPz || []).push(...g.pz); });
       aud.matched.forEach(x => { anota(m, x.i.ref.id, x.o.desc, x.o.abs, x.o.date); mark(x.o, x.i.ref.id); if (x.i.src === 'lista') repLearn(x.o.desc, x.i.name); });
+      (aud.found || []).forEach(f => { anota(m, f.id, f.desc, f.amount, f.date); (m.audIds = m.audIds || []).push(f.id); });
       const s = cuadra();
       audDone(aud.key); repBorra(); aud = null; audSol = null; past.length = 0; closeModal(); save(); render(); toast(s ? 'Mes dado por bueno. Cuadra con el banco' : 'Mes dado por bueno');
     }
