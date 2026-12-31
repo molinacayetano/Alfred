@@ -196,19 +196,26 @@
     });
     if (tuned.length) { past.push(before); remake(); save(); render(); }
   }
-  // Repara lo que hizo ese fallo: un regalo al que se le restó el Bizum de uno de sus pagos vuelve a su cifra
+  // La reparación anterior quitaba Bizum buenos a los regalos pagados en varias veces. Aquí se devuelven, una sola vez:
+  // un Bizum del mes cuyo concepto es justo la persona del regalo («Concepto papa» → «Regalos papá»).
   function repara() {
-    let n = 0;
-    Object.values(fin().months).forEach(m => (m.extra ? m.extra.items : []).forEach(x => {
-      const back = x.back || [], b = r2(sum(back, y => y.amount)), tail = back.map(y => '-' + amtText(y.amount)).join(''), f = String(x.formula || '');
-      if (!/regal/i.test(x.name || '') || !(b > 0) || !f.endsWith(tail)) return;
-      const whole = r2(x.amount + b);
-      // Solo si ese Bizum era de un pago más pequeño que el regalo entero
-      if (!((m.audPay || {})[x.id] || []).some(e => e[1] + b < whole - 1)) return;
-      setAmount(x, f.slice(0, -tail.length)); delete x.back; n++;
-    }));
-    if (n) save();
+    let rows = [], n = 0; try { rows = JSON.parse(localStorage.getItem('alfred_banco') || '[]'); } catch (e) {}
+    if (!rows.length) return;
+    Object.entries(fin().months).forEach(([k, m]) => {
+      if (m.bzFix || !m.extra) return;
+      m.extra.items.forEach(x => {
+        const word = plain(x.name || '').trim().split(' ').pop();
+        if (!/regal/i.test(x.name || '') || word.length < 4 || (x.back || []).length) return;
+        const hits = rows.filter(r => r[1] > 0 && r[0].slice(0, 7) === k && /bizum de /i.test(r[2]) && plain(r[2]).trim().endsWith('concepto ' + word));
+        const b = r2(sum(hits, r => r[1])); if (!(b > 0 && b < x.amount)) return;
+        setAmount(x, String(x.formula || amtText(x.amount)) + hits.map(r => '-' + amtText(r[1])).join(''));
+        x.back = hits.map(r => ({ id: uid(), who: r[2].replace(/^.*?bizum de /i, '').split(' ')[0], amount: r[1], date: r[0] }));
+        m.bzFix = true; n++;
+      });
+    });
+    if (n) { save(); render(); }
   }
+  setTimeout(repara, 1500);
   audWizStart = function () { finding = false; repara(); Object.values(fin().months).forEach(desglosa); past.length = 0; folds.clear(); shown = 0; menu = null; remake(); tune(); audWizShow(); };
   const line = (label, sub, amt, more) => '<div class="row"><span class="label">' + esc(label) + (sub ? '<small class="sub">' + esc(sub) + '</small>' : '') + '</span><span class="meta">' + amt + '</span>' + (more || '') + '</div>';
   const mini = (act, i, label, on) => '<button type="button" class="bk-chip' + (on ? ' on' : '') + '" data-act="' + act + '" data-i="' + i + '">' + label + '</button>';
