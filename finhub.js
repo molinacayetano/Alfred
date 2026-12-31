@@ -189,7 +189,7 @@ Object.assign(ACTIONS, {
   finSec(el) { const s = el.dataset.s || null; if (s === 'tr') { finTab = 'trade'; } else { finSec = s; finTab = 'personal'; } finMode = 'res'; render(); window.scrollTo(0, 0); },
   finBack() { finTab = 'personal'; finSec = null; render(); window.scrollTo(0, 0); },
   finMode(el) { finMode = el.dataset.m; render(); },
-  santInfo(el) { openModal('Dinero que debería haber en Santander', santanderInfo(el.dataset.key), () => {}, 'Cerrar'); },
+  async santInfo(el) { await preguntaCobro(true); openModal('Dinero que debería haber en Santander', santanderInfo(el.dataset.key), () => {}, 'Cerrar'); },
   finPie(el) { const d = finParts(el.dataset.kind, el.dataset.key); if (d) openModal(d.title, finBigPie(d, el.dataset.key), () => {}, 'Cerrar'); },
   finMonthOpen(el) { hideTip(); openMonth(el.dataset.key, el.dataset.v); },
   finCmp() { const key = selKey(); openModal('Comparar meses', '<div id="cmpBig">' + cmpModalBody(key) + '</div>', () => {}, 'Cerrar'); },

@@ -762,13 +762,17 @@ function cobroPendiente() {
   }
   return null;
 }
-const COBRO_KEY = 'alfred_preg_cobro';
-async function preguntaCobro() {
+/* alfred-108: el día solo cuenta como preguntado si él contesta. Si había una ventana abierta, lo reintenta.
+   Al abrir «ver desglose» pregunta siempre. */
+const COBRO_KEY = 'alfred_preg_cobro2';
+let cobroVisto = '';
+async function preguntaCobro(siempre) {
   const c = cobroPendiente(), modal = document.getElementById('modal');
-  if (!c || localStorage.getItem(COBRO_KEY) === today() || (modal && !modal.classList.contains('hidden')) || document.querySelector('.v-dlg')) return;
-  localStorage.setItem(COBRO_KEY, today());
+  if (!c || document.querySelector('.v-dlg') || (!siempre && (localStorage.getItem(COBRO_KEY) === today() || cobroVisto === today() || (modal && !modal.classList.contains('hidden'))))) return;
+  cobroVisto = today();
   const r = await elige('¿Ha cobrado ya?\nEspero una nómina de ' + money(c.v) + '.', [['si', 'Sí, ha entrado'], ['no', 'Todavía no']]);
   if (!r) return;
+  localStorage.setItem(COBRO_KEY, today());
   const m = fin().months[c.key], n = fin().months[c.n.slice(0, 7)];
   if (r === 'si') { m.cobrado = { v: c.v, d: today() }; if (n) delete n.sinCobrar; }
   else if (n && today() >= c.n) n.sinCobrar = true; // el mes nuevo ya cuenta el sueldo: se quita hasta que entre
@@ -776,6 +780,7 @@ async function preguntaCobro() {
   save(); render(); toast(r === 'si' ? 'Sueldo contado' : 'Mañana le vuelvo a preguntar');
 }
 setTimeout(() => preguntaCobro(), 5000);
+setInterval(() => preguntaCobro(), 30000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => preguntaCobro(), 3000); });
 // El mes que manda hoy en el banco: el último que ya ha empezado, aunque su primera semana cuente en el anterior.
 const mesBanco = key => finKeys().filter(k => k + '-01' <= today()).pop() || key;
