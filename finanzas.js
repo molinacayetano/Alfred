@@ -727,7 +727,15 @@ function santanderParts(key) {
 }
 /* 30-12-2026 (alfred-102): el sueldo suele entrar antes del día 1. «Ya he cobrado» lo cuenta desde ese momento.
    El día 1 manda ya el mes nuevo, con su sueldo, y esto deja de sumar. */
-const sueldoSig = key => { const n = fin().months[addMonths(key + '-01', 1).slice(0, 7)]; return (n && n.salary) || fin().months[key].salary || 0; };
+/* alfred-109: si el mes nuevo trae la nómina redondeada (1.000) y la anterior tenía céntimos (1.000,31), mandan los céntimos. */
+function sueldoSig(key) {
+  const m = fin().months[key], n = fin().months[addMonths(key + '-01', 1).slice(0, 7)];
+  if (n && n.salary > 0 && Number.isInteger(n.salary) && !Number.isInteger(m.salary) && Math.abs(m.salary - n.salary) < 1) {
+    if (m.cobrado && Math.abs(m.cobrado.v - n.salary) < 1) m.cobrado.v = m.salary;
+    n.salary = m.salary; save();
+  }
+  return (n && n.salary) || m.salary || 0;
+}
 const puedeCobrar = key => { const n = addMonths(key + '-01', 1); return !!fin().months[key] && today() >= addDays(n, -10) && today() < n && sueldoSig(key) > 0; };
 function cobradoHoy(key) {
   const m = fin().months[key], c = m && m.cobrado, n = addMonths(key + '-01', 1);
